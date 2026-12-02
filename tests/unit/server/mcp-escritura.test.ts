@@ -2,9 +2,84 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import type { CryptoKey } from 'jose'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { crearApp } from '../../../src/mcp/app.ts'
 import type { ConfiguracionDeAcceso } from '../../../src/mcp/acceso.ts'
+import * as admin from '../../../src/server/firebase/admin.ts'
+
+const UID_ADMIN = 'uid-admin-7f3c91'
+
+const memoria = vi.hoisted(() => {
+  const documentos = new Map<string, Record<string, unknown>>()
+
+  function bd() {
+    return {
+      collection(nombre: string) {
+        return {
+          doc(id: string) {
+            return { ruta: `${nombre}/${id}` }
+          },
+        }
+      },
+      async runTransaction<T>(
+        operar: (tx: {
+          get: (ref: { ruta: string }) => Promise<{
+            exists: boolean
+            data: () => Record<string, unknown> | undefined
+          }>
+          set: (
+            ref: { ruta: string },
+            datos: Record<string, unknown>,
+            opciones?: { merge?: boolean },
+          ) => void
+          create: (
+            ref: { ruta: string },
+            datos: Record<string, unknown>,
+          ) => void
+        }) => Promise<T>,
+      ): Promise<T> {
+        const tx = {
+          async get(ref: { ruta: string }) {
+            const datos = documentos.get(ref.ruta)
+            return {
+              exists: datos !== undefined,
+              data: () => (datos === undefined ? undefined : { ...datos }),
+            }
+          },
+          set(
+            ref: { ruta: string },
+            datos: Record<string, unknown>,
+            opciones?: { merge?: boolean },
+          ) {
+            const previo = documentos.get(ref.ruta)
+            documentos.set(
+              ref.ruta,
+              opciones?.merge === true && previo !== undefined
+                ? { ...previo, ...datos }
+                : { ...datos },
+            )
+          },
+          create(ref: { ruta: string }, datos: Record<string, unknown>) {
+            if (documentos.has(ref.ruta))
+              throw new Error(`ya existe ${ref.ruta}`)
+            documentos.set(ref.ruta, { ...datos })
+          },
+        }
+        return operar(tx)
+      },
+    }
+  }
+
+  return { documentos, bd }
+})
+
+vi.mock('../../../src/server/firebase/admin.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof admin>()
+  return {
+    ...original,
+    bd: memoria.bd as unknown as typeof original.bd,
+  }
+})
 
 describe('escritura MCP', () => {
   let cerrar: () => Promise<void>
@@ -91,7 +166,118 @@ describe('escritura MCP', () => {
     expect(await delAdmin.text()).not.toContain('"yaExistia"')
     await creado.handler.close()
   })
+
+  it('crear_cotizacion persiste el uid del token y responde la cotización', async () => {
+    memoria.documentos.set(admin.DOCUMENTOS.catalogoActual, {
+      productos: [
+        {
+          codigo: 'C1',
+          descripcion: 'CODO FG 1/2',
+          unidad: 'NIU',
+          precio: 1500,
+          activo: true,
+        },
+      ],
+    })
+    const token = await firmar(privada, emisor, recurso.href, {
+      firebase_uid: UID_ADMIN,
+      scope: 'suitpay.escribir',
+    })
+    const creado = crearApp({
+      host: '127.0.0.1',
+      hostsPermitidos: ['127.0.0.1'],
+      origenesPermitidos: ['127.0.0.1'],
+      acceso: accesoDeAdmin(emisor, jwksUrl, recurso),
+    })
+    const respuesta = await llamar(creado, token, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'crear_cotizacion',
+        arguments: {
+          clave: 'cotiz-uid-7f3c',
+          lineas: [{ codigo: 'C1', cantidad: 2, precio: 1 }],
+          cliente: null,
+        },
+      },
+    })
+    expect(respuesta.status).toBe(200)
+    const mensaje = await mensajeRpc(respuesta)
+    const cotizacion = {
+      id: 'cotiz-uid-7f3c',
+      numero: 1,
+      total: 3000,
+      yaExistia: false, // pragma: allowlist secret
+    }
+    expect(mensaje.result?.content?.[0]?.text).toBe(JSON.stringify(cotizacion))
+    expect(mensaje.result?.structuredContent).toEqual(cotizacion)
+    expect(
+      memoria.documentos.get(
+        `${admin.COLECCIONES.cotizaciones}/cotiz-uid-7f3c`,
+      )?.['creadoPor'],
+    ).toBe(UID_ADMIN)
+    await creado.handler.close()
+  })
+
+  it('registrar_cliente persiste el uid del token y responde el alta', async () => {
+    const token = await firmar(privada, emisor, recurso.href, {
+      firebase_uid: UID_ADMIN,
+      scope: 'suitpay.escribir',
+    })
+    const creado = crearApp({
+      host: '127.0.0.1',
+      hostsPermitidos: ['127.0.0.1'],
+      origenesPermitidos: ['127.0.0.1'],
+      acceso: accesoDeAdmin(emisor, jwksUrl, recurso),
+    })
+    const respuesta = await llamar(creado, token, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: {
+        name: 'registrar_cliente',
+        arguments: {
+          tipoDocumento: 'RUC',
+          numeroDocumento: '20601234567',
+          denominacion: 'Ferretería Norte',
+        },
+      },
+    })
+    expect(respuesta.status).toBe(200)
+    const mensaje = await mensajeRpc(respuesta)
+    const alta = {
+      numeroDocumento: '20601234567',
+      denominacion: 'Ferretería Norte',
+      yaExistia: false, // pragma: allowlist secret
+    }
+    expect(mensaje.result?.content?.[0]?.text).toBe(JSON.stringify(alta))
+    expect(mensaje.result?.structuredContent).toEqual(alta)
+    expect(
+      memoria.documentos.get(`${admin.COLECCIONES.clientes}/20601234567`)?.[
+        'creadoPor'
+      ],
+    ).toBe(UID_ADMIN)
+    await creado.handler.close()
+  })
 })
+
+function accesoDeAdmin(
+  emisor: string,
+  jwksUrl: URL,
+  recurso: URL,
+): ConfiguracionDeAcceso {
+  return {
+    emisor,
+    jwksUrl,
+    recurso,
+    claimUid: 'firebase_uid',
+    cargarUsuario: async (uid) =>
+      uid === UID_ADMIN
+        ? { estado: 'admitida', ficha: { uid, rol: 'administrador' } }
+        : { estado: 'rechazada' },
+  }
+}
 
 function firmar(
   privada: CryptoKey,
@@ -106,6 +292,28 @@ function firmar(
     .setIssuedAt()
     .setExpirationTime('2m')
     .sign(privada)
+}
+
+async function mensajeRpc(respuesta: Response): Promise<{
+  result?: {
+    isError?: boolean
+    structuredContent?: Record<string, unknown>
+    content?: ReadonlyArray<{ text?: string }>
+  }
+  error?: { message?: string }
+}> {
+  const texto = await respuesta.text()
+  const tipo = respuesta.headers.get('content-type') ?? ''
+  if (!tipo.includes('text/event-stream')) return JSON.parse(texto)
+  const linea = texto
+    .split('\n')
+    .map((cada) => cada.trimEnd())
+    .filter((cada) => cada.startsWith('data: {'))
+    .at(-1)
+  if (linea === undefined) {
+    throw new Error(`la respuesta SSE no trae un mensaje JSON: ${texto}`)
+  }
+  return JSON.parse(linea.slice('data: '.length))
 }
 
 function llamar(

@@ -1,7 +1,7 @@
 import { requireScopes } from '@modelcontextprotocol/server'
-import type { McpServer } from '@modelcontextprotocol/server'
+import type { McpServer, ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { ALCANCE_ESCRITURA } from '../acceso.ts'
+import { ALCANCE_ESCRITURA, uidDeLaLlamada } from '../acceso.ts'
 import {
   consultarEstadoSunat,
   crearCotizacion,
@@ -71,12 +71,12 @@ export function registrarEscritura(servidor: McpServer): void {
       annotations: { readOnlyHint: false, destructiveHint: false },
       scopeChallenge: alcance,
     },
-    async ({ clave, lineas, cliente: comprador }, extra) => {
+    async ({ clave, lineas, cliente: comprador }, extra: ServerContext) => {
       const salida = await crearCotizacion({
         clave,
         lineas,
         cliente: comprador,
-        uid: uidDe(extra.authInfo?.extra),
+        uid: uidDeLaLlamada(extra),
       })
       return json(salida)
     },
@@ -99,7 +99,8 @@ export function registrarEscritura(servidor: McpServer): void {
       annotations: { readOnlyHint: false },
       scopeChallenge: alcance,
     },
-    async (datos, extra) => json(await registrarCliente(datos, uidDe(extra.authInfo?.extra))),
+    async (datos, extra: ServerContext) =>
+      json(await registrarCliente(datos, uidDeLaLlamada(extra))),
   )
 
   servidor.registerTool(
@@ -123,14 +124,6 @@ export function registrarEscritura(servidor: McpServer): void {
       return json({ desenlace: resultado.desenlace, estado: resultado.comprobante.estado })
     },
   )
-}
-
-function uidDe(extra: Record<string, unknown> | undefined): string {
-  const uid = extra?.['uid']
-  if (typeof uid !== 'string' || uid.trim() === '') {
-    throw new Error('La llamada no trae uid')
-  }
-  return uid
 }
 
 function json(salida: object) {

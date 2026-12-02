@@ -6,11 +6,27 @@ import {
   getOAuthProtectedResourceMetadataUrl,
   requireBearerAuth,
 } from '@modelcontextprotocol/server'
-import type { AuthInfo, OAuthTokenVerifier } from '@modelcontextprotocol/server'
+import type {
+  AuthInfo,
+  OAuthTokenVerifier,
+  ServerContext,
+} from '@modelcontextprotocol/server'
 import type { Hono } from 'hono'
 import type { ResultadoDeFicha } from '../server/mcp/usuarios.ts'
 
 export const ALCANCE_ESCRITURA = 'suitpay.escribir'
+
+/**
+ * Uid de Firebase de la llamada MCP. `@modelcontextprotocol/server` 2.4
+ * entrega el `AuthInfo` al callback de la herramienta en `ctx.http.authInfo`.
+ */
+export function uidDeLaLlamada(ctx: ServerContext): string {
+  const uid = ctx.http?.authInfo?.extra?.['uid']
+  if (typeof uid !== 'string' || uid.trim() === '') {
+    throw new Error('La llamada no trae uid')
+  }
+  return uid
+}
 
 /** Supuesto: WorkOS pone el uid de Firebase en este claim, no en `sub`. */
 export const CLAIM_UID_POR_OMISION = 'firebase_uid'
