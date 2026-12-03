@@ -109,6 +109,7 @@ import {
   CabecerasDeColumna,
   LineaPedido,
 } from '../ui/componentes/LineaPedido.tsx'
+import { DividirPedido } from '../features/pedido/dividir.tsx'
 import { Modal } from '../ui/componentes/Modal.tsx'
 import {
   CuerpoPestana,
@@ -211,6 +212,7 @@ function Mostrador() {
     readonly tipo: 'existente' | 'nueva'
     readonly vez: number
   } | null>(null)
+  const [dividiendo, setDividiendo] = useState(false)
   const [borradorGuia, setBorradorGuia] = useState<BorradorDeGuia | null>(null)
   const [altaTransportistaRuc, setAltaTransportistaRuc] = useState<
     string | null
@@ -1259,45 +1261,54 @@ function Mostrador() {
           />
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
-            <CabecerasDeColumna numeroDeLineas={pedido.lineas.length} />
-            <ul>
-              {lineas.map((linea, indice) => (
-                <LineaPedido
-                  key={`${linea.codigo}-${indice}`}
-                  linea={linea}
-                  indice={indice}
-                  precioDeCatalogo={
-                    catalogo.productoPorCodigo(linea.codigo)?.precio
-                  }
-                  onCambiarCantidad={(cantidad) =>
-                    pedido.cambiarCantidad(indice, cantidad)
-                  }
-                  onCambiarPrecio={(precio) =>
-                    pedido.cambiarPrecio(indice, precio)
-                  }
-                  onQuitar={() => pedido.quitarLinea(indice)}
-                  onVolverAlBuscador={() => entradaRef.current?.enfocar()}
-                  resaltar={
-                    lineaSenalada?.tipo === 'existente' &&
-                    lineaSenalada.codigo === linea.codigo
-                  }
-                  onFinResalte={() => {
-                    setLineaSenalada((prev) =>
-                      prev?.tipo === 'existente' &&
-                      prev.codigo === linea.codigo
-                        ? null
-                        : prev,
-                    )
-                  }}
-                  enfocarCantidad={
-                    lineaSenalada?.tipo === 'nueva' &&
-                    lineaSenalada.codigo === linea.codigo
-                  }
-                  senal={lineaSenalada?.vez ?? 0}
-                  avisoInventario={avisosInventario.get(linea.codigo) ?? null}
-                />
-              ))}
-            </ul>
+            <DividirPedido
+              lineas={pedido.lineas}
+              abierto={dividiendo}
+              onAbierto={setDividiendo}
+            />
+            {dividiendo ? null : (
+              <>
+                <CabecerasDeColumna numeroDeLineas={pedido.lineas.length} />
+                <ul>
+                  {lineas.map((linea, indice) => (
+                    <LineaPedido
+                      key={`${linea.codigo}-${indice}`}
+                      linea={linea}
+                      indice={indice}
+                      precioDeCatalogo={
+                        catalogo.productoPorCodigo(linea.codigo)?.precio
+                      }
+                      onCambiarCantidad={(cantidad) =>
+                        pedido.cambiarCantidad(indice, cantidad)
+                      }
+                      onCambiarPrecio={(precio) =>
+                        pedido.cambiarPrecio(indice, precio)
+                      }
+                      onQuitar={() => pedido.quitarLinea(indice)}
+                      onVolverAlBuscador={() => entradaRef.current?.enfocar()}
+                      resaltar={
+                        lineaSenalada?.tipo === 'existente' &&
+                        lineaSenalada.codigo === linea.codigo
+                      }
+                      onFinResalte={() => {
+                        setLineaSenalada((prev) =>
+                          prev?.tipo === 'existente' &&
+                          prev.codigo === linea.codigo
+                            ? null
+                            : prev,
+                        )
+                      }}
+                      enfocarCantidad={
+                        lineaSenalada?.tipo === 'nueva' &&
+                        lineaSenalada.codigo === linea.codigo
+                      }
+                      senal={lineaSenalada?.vez ?? 0}
+                      avisoInventario={avisosInventario.get(linea.codigo) ?? null}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
 
           {avisoCotizacion !== null || origenCargado !== null ? (
