@@ -95,7 +95,7 @@ Conductor por feature (Playwright + emuladores en un solo comando):
 
 ```bash
 bash .cursor/skills/verify-suitpay/scripts/drive-feature.sh vecinos
-# o: pedido | pedido-emitir | cotizaciones-guia | dictado | fotografia
+# o: pedido | pedido-emitir | cotizaciones-guia | dictado | fotografia | dividir-pedido
 ```
 
 Detalle por flujo: [features/](./features/).
