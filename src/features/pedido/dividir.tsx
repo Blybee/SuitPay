@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { mostrarNotificacion } from '../notificaciones/almacen.ts'
 import { repartirCantidades } from '../../domain/pedido/partir.ts'
 import type {
   ErrorDePartir,
@@ -14,11 +15,11 @@ import type { MotivoDeNoPartir } from './almacen.ts'
 import { usarPedido } from './almacen.ts'
 
 /**
- * Modo para partir el pedido en curso entre los dos workspaces del mostrador.
+ * Panel para partir el pedido en curso entre los dos workspaces.
  *
- * Vive fuera de `PieTotal`: el pie sigue siendo el total que se va a cobrar,
- * y aquí se elige qué porción se queda. Confirmar es un solo gesto; cancelar
- * no llama al almacén.
+ * El disparador vive en el menú de herramientas del pie. Este panel solo
+ * aparece mientras se elige qué porción se queda. Confirmar es un solo gesto;
+ * cancelar no llama al almacén. El aviso de éxito sale por Sileo.
  */
 
 type Decision =
@@ -47,6 +48,15 @@ function textoDeMotivo(motivo: MotivoDeNoPartir): string {
     case 'reparto_invalido':
       return 'No se pudo dividir el pedido. Revisa las cantidades.'
   }
+}
+
+export function mensajeSiNoSePuedeDividir(
+  cantidadDeLineas: number,
+): string | null {
+  const impedimento = usarPedido.getState().impedimentoParaPartir()
+  if (impedimento !== null) return textoDeMotivo(impedimento)
+  if (cantidadDeLineas === 0) return textoDeMotivo('mitad_vacia')
+  return null
 }
 
 function motivoDeError(tipo: ErrorDePartir['tipo']): MotivoDeNoPartir {
@@ -98,7 +108,10 @@ export function DividirPedido({
   const [decisiones, setDecisiones] = useState<Record<string, Decision>>({})
   const slotActivo = usarPedido((estado) => estado.slotActivo)
 
+  const slotPrevio = useRef(slotActivo)
   useEffect(() => {
+    if (slotPrevio.current === slotActivo) return
+    slotPrevio.current = slotActivo
     setAviso(null)
     setDecisiones({})
     onAbierto(false)
@@ -114,23 +127,6 @@ export function DividirPedido({
 
   function fijar(codigo: string, decision: Decision): void {
     setDecisiones((previo) => ({ ...previo, [codigo]: decision }))
-  }
-
-  function abrir(): void {
-    const impedimento = usarPedido.getState().impedimentoParaPartir()
-    if (impedimento !== null) {
-      setAviso(textoDeMotivo(impedimento))
-      onAbierto(false)
-      return
-    }
-    if (lineas.length === 0) {
-      setAviso(textoDeMotivo('mitad_vacia'))
-      onAbierto(false)
-      return
-    }
-    setAviso(null)
-    setDecisiones({})
-    onAbierto(true)
   }
 
   function cancelar(): void {
@@ -157,165 +153,148 @@ export function DividirPedido({
       setAviso(textoDeMotivo(resultado.motivo))
       return
     }
-    setAviso(
-      `Pedido dividido. Este workspace se queda con ${formatearImporte(resultado.totalPropio)}. El otro abre con ${formatearImporte(resultado.totalAjeno)}, como nota de venta.`,
-    )
+    mostrarNotificacion({
+      tono: 'exito',
+      titulo: 'Pedido dividido',
+      mensaje: `Este workspace se queda con ${formatearImporte(resultado.totalPropio)}. El otro abre con ${formatearImporte(resultado.totalAjeno)}, como nota de venta.`,
+    })
+    setAviso(null)
     setDecisiones({})
     onAbierto(false)
   }
+
+  if (!abierto) return null
 
   return (
     <section
       aria-label="Dividir pedido"
       className="border-b border-borde bg-papel"
     >
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-papel px-3 py-2 md:px-4">
-        <p className="min-w-0 text-cuerpo text-desvaida">
-          Parte líneas enteras o una cantidad hacia el otro workspace.
-        </p>
-        <Boton
-          variante="secundario"
-          data-testid="dividir-pedido"
-          onClick={abrir}
-        >
-          Dividir
-        </Boton>
-      </div>
+      <div className="panel-division">
+        <div className="flex min-h-0 flex-col gap-3 overflow-hidden px-3 py-3 md:px-4">
+          {aviso !== null ? (
+            <p role="status" className="text-cuerpo font-bold text-tinta">
+              {aviso}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <p className="text-cuerpo text-tinta">
+              Se queda{' '}
+              <span
+                aria-label="Total que se queda"
+                className="font-mono tabular-nums font-bold"
+              >
+                {totalPropio === null ? '—' : formatearImporte(totalPropio)}
+              </span>
+            </p>
+            <p className="text-cuerpo text-tinta">
+              Se va{' '}
+              <span
+                aria-label="Total que se va"
+                className="font-mono tabular-nums font-bold"
+              >
+                {totalAjeno === null ? '—' : formatearImporte(totalAjeno)}
+              </span>
+            </p>
+          </div>
 
-      {aviso !== null ? (
-        <p
-          role="status"
-          className="px-3 pb-2 text-cuerpo font-bold text-tinta md:px-4"
-        >
-          {aviso}
-        </p>
-      ) : null}
-
-      <div
-        className="grid transition-[grid-template-rows] duration-media ease-salida motion-reduce:transition-none"
-        style={{ gridTemplateRows: abierto ? '1fr' : '0fr' }}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-3 px-3 pb-3 md:px-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <p className="text-cuerpo text-tinta">
-                Se queda{' '}
-                <span
-                  aria-label="Total que se queda"
-                  className="font-mono tabular-nums font-bold"
+          <ul className="flex flex-col gap-3">
+            {lineas.map((linea, indice) => {
+              const decision = decisiones[linea.codigo] ?? {
+                tipo: 'se_queda' as const,
+              }
+              const nombre = `reparto-${indice}`
+              return (
+                <li
+                  key={linea.codigo}
+                  className="rounded-2xl border border-borde bg-mesa p-3"
                 >
-                  {totalPropio === null ? '—' : formatearImporte(totalPropio)}
-                </span>
-              </p>
-              <p className="text-cuerpo text-tinta">
-                Se va{' '}
-                <span
-                  aria-label="Total que se va"
-                  className="font-mono tabular-nums font-bold"
-                >
-                  {totalAjeno === null ? '—' : formatearImporte(totalAjeno)}
-                </span>
-              </p>
-            </div>
-
-            <ul className="flex flex-col gap-3">
-              {lineas.map((linea, indice) => {
-                const decision = decisiones[linea.codigo] ?? {
-                  tipo: 'se_queda' as const,
-                }
-                const nombre = `reparto-${indice}`
-                return (
-                  <li
-                    key={linea.codigo}
-                    className="rounded-2xl border border-borde bg-mesa p-3"
-                  >
-                    <fieldset aria-label={`Reparto de ${linea.descripcion}`}>
-                      <legend className="mb-2 text-cuerpo font-bold text-tinta">
-                        {linea.descripcion}
-                      </legend>
-                      <div className="flex flex-wrap gap-2">
-                        {OPCIONES.map((opcion) => {
-                          const activa = decision.tipo === opcion.tipo
-                          return (
-                            <label
-                              key={opcion.tipo}
-                              className={[
-                                'inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 font-bold',
-                                'transition-[color,background-color,border-color] duration-rapida ease-salida',
-                                'focus-within:border-tinta focus-within:ring-2 focus-within:ring-tinta/10',
-                                activa
-                                  ? 'border-tinta bg-tinta text-papel'
-                                  : 'border-borde bg-papel text-tinta',
-                              ].join(' ')}
-                            >
-                              <input
-                                type="radio"
-                                className="sr-only"
-                                name={nombre}
-                                checked={activa}
-                                onChange={() => {
-                                  fijar(
-                                    linea.codigo,
-                                    opcion.tipo === 'partir'
-                                      ? { tipo: 'partir', texto: '' }
-                                      : { tipo: opcion.tipo },
-                                  )
-                                }}
-                              />
-                              {opcion.etiqueta}
-                            </label>
-                          )
-                        })}
-                      </div>
-                    </fieldset>
-                    <div
-                      className="grid transition-[grid-template-rows] duration-media ease-salida motion-reduce:transition-none"
-                      style={{
-                        gridTemplateRows:
-                          decision.tipo === 'partir' ? '1fr' : '0fr',
-                      }}
-                    >
-                      <div className="min-h-0 overflow-hidden">
-                        {decision.tipo === 'partir' ? (
-                          <div className="pt-3">
-                            <Campo
-                              aria-label={`Cantidad que se queda de ${linea.descripcion}`}
-                              value={decision.texto}
-                              inputMode="decimal"
-                              numerico
-                              variante="en-linea"
-                              onChange={(evento) => {
-                                fijar(linea.codigo, {
-                                  tipo: 'partir',
-                                  texto: evento.target.value,
-                                })
+                  <fieldset aria-label={`Reparto de ${linea.descripcion}`}>
+                    <legend className="mb-2 text-cuerpo font-bold text-tinta">
+                      {linea.descripcion}
+                    </legend>
+                    <div className="flex flex-wrap gap-2">
+                      {OPCIONES.map((opcion) => {
+                        const activa = decision.tipo === opcion.tipo
+                        return (
+                          <label
+                            key={opcion.tipo}
+                            className={[
+                              'inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 font-bold',
+                              'transition-[color,background-color,border-color] duration-rapida ease-salida',
+                              'focus-within:border-tinta focus-within:ring-2 focus-within:ring-tinta/10',
+                              activa
+                                ? 'border-tinta bg-tinta text-papel'
+                                : 'border-borde bg-papel text-tinta',
+                            ].join(' ')}
+                          >
+                            <input
+                              type="radio"
+                              className="sr-only"
+                              name={nombre}
+                              checked={activa}
+                              onChange={() => {
+                                fijar(
+                                  linea.codigo,
+                                  opcion.tipo === 'partir'
+                                    ? { tipo: 'partir', texto: '' }
+                                    : { tipo: opcion.tipo },
+                                )
                               }}
                             />
-                          </div>
-                        ) : null}
-                      </div>
+                            {opcion.etiqueta}
+                          </label>
+                        )
+                      })}
                     </div>
-                  </li>
-                )
-              })}
-            </ul>
+                  </fieldset>
+                  <div
+                    className="grid transition-[grid-template-rows] duration-media ease-salida motion-reduce:transition-none"
+                    style={{
+                      gridTemplateRows:
+                        decision.tipo === 'partir' ? '1fr' : '0fr',
+                    }}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      {decision.tipo === 'partir' ? (
+                        <div className="pt-3">
+                          <Campo
+                            aria-label={`Cantidad que se queda de ${linea.descripcion}`}
+                            value={decision.texto}
+                            inputMode="decimal"
+                            numerico
+                            variante="en-linea"
+                            onChange={(evento) => {
+                              fijar(linea.codigo, {
+                                tipo: 'partir',
+                                texto: evento.target.value,
+                              })
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
 
-            <div className="flex flex-wrap gap-2">
-              <Boton
-                variante="principal"
-                data-testid="confirmar-division"
-                onClick={confirmar}
-              >
-                Confirmar división
-              </Boton>
-              <Boton
-                variante="secundario"
-                data-testid="cancelar-division"
-                onClick={cancelar}
-              >
-                Cancelar
-              </Boton>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Boton
+              variante="principal"
+              data-testid="confirmar-division"
+              onClick={confirmar}
+            >
+              Confirmar división
+            </Boton>
+            <Boton
+              variante="secundario"
+              data-testid="cancelar-division"
+              onClick={cancelar}
+            >
+              Cancelar
+            </Boton>
           </div>
         </div>
       </div>

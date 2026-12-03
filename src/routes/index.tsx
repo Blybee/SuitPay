@@ -69,7 +69,10 @@ import {
   compartirComprobante,
   reimprimir,
 } from '../features/emision/reimprimir.ts'
-import { usarNotificaciones } from '../features/notificaciones/almacen.ts'
+import {
+  mostrarNotificacion,
+  usarNotificaciones,
+} from '../features/notificaciones/almacen.ts'
 import {
   lineasCalculadas,
   sePuedeEmitir,
@@ -109,7 +112,11 @@ import {
   CabecerasDeColumna,
   LineaPedido,
 } from '../ui/componentes/LineaPedido.tsx'
-import { DividirPedido } from '../features/pedido/dividir.tsx'
+import { atajoDeHerramientas } from '../features/pedido/atajos.ts'
+import {
+  DividirPedido,
+  mensajeSiNoSePuedeDividir,
+} from '../features/pedido/dividir.tsx'
 import { Modal } from '../ui/componentes/Modal.tsx'
 import {
   CuerpoPestana,
@@ -160,6 +167,11 @@ function Mostrador() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const entradaRef = useRef<MangoDeCinta>(null)
+  const herramientasRef = useRef<{
+    pestana: PestanaMostrador
+    abrir: () => void
+    capturar: () => void
+  } | null>(null)
   const [pestana, setPestana] = useState<PestanaMostrador>('pedido')
   const [medioPago, setMedioPago] = useState('efectivo')
   const [seriesCabecera, setSeriesCabecera] = useState<SeriesEnCabecera>({
@@ -263,6 +275,21 @@ function Mostrador() {
 
   useEffect(() => {
     registrarInyeccionDeCapturaParaPruebas()
+  }, [])
+
+  useEffect(() => {
+    function alTecla(evento: KeyboardEvent): void {
+      const actual = herramientasRef.current
+      if (actual === null || actual.pestana !== 'pedido') return
+      if (document.querySelector('dialog[open]')) return
+      const atajo = atajoDeHerramientas(evento)
+      if (atajo === null) return
+      evento.preventDefault()
+      if (atajo === 'dividir') actual.abrir()
+      else actual.capturar()
+    }
+    document.addEventListener('keydown', alTecla)
+    return () => document.removeEventListener('keydown', alTecla)
   }, [])
 
   function registrarAvisoInventario(codigo: string, aviso: string | null): void {
@@ -787,6 +814,15 @@ function Mostrador() {
     }
   }
 
+  function abrirDivision(): void {
+    const mensaje = mensajeSiNoSePuedeDividir(pedido.lineas.length)
+    if (mensaje !== null) {
+      mostrarNotificacion({ tono: 'info', mensaje })
+      return
+    }
+    setDividiendo(true)
+  }
+
   async function capturarListaDelPedido(): Promise<void> {
     if (capturandoPedido || pedido.lineas.length === 0) return
     setCapturandoPedido(true)
@@ -800,6 +836,14 @@ function Mostrador() {
     } finally {
       setCapturandoPedido(false)
     }
+  }
+
+  herramientasRef.current = {
+    pestana,
+    abrir: abrirDivision,
+    capturar: () => {
+      void capturarListaDelPedido()
+    },
   }
 
   function convertirVecinoEnPedido(origen: {
@@ -1357,6 +1401,7 @@ function Mostrador() {
             proveedorCaido={proveedorCaido}
             sinRed={sinRed}
             onCapturarLista={() => void capturarListaDelPedido()}
+            onDividir={abrirDivision}
             capturandoLista={capturandoPedido}
             puedeCapturarLista={pedido.lineas.length > 0}
           />
