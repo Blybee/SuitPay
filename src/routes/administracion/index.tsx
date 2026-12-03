@@ -3,6 +3,7 @@ import {
   Brain,
   Hash,
   Package,
+  ScrollText,
   SlidersHorizontal,
   Truck,
   Users,
@@ -35,6 +36,7 @@ const ENLACES: readonly {
     | '/administracion/usuarios'
     | '/administracion/parametros'
     | '/administracion/aprendizaje'
+    | '/administracion/ventas-historicas'
     | '/administracion/clientes-transporte'
   titulo: string
   descripcion: string
@@ -72,6 +74,13 @@ const ENLACES: readonly {
     descripcion:
       'Entrena con pares de referencia y revisa alias, etiquetas y priores.',
     icono: Brain,
+  },
+  {
+    to: '/administracion/ventas-historicas',
+    titulo: 'Ventas históricas',
+    descripcion:
+      'Resúmenes del sistema anterior, por local y mes. No se mezclan con lo emitido aquí.',
+    icono: ScrollText,
   },
   {
     to: '/administracion/clientes-transporte',

@@ -22,6 +22,7 @@ import { Route as AdministracionClientesTransporteRouteImport } from './routes/a
 import { Route as AdministracionParametrosRouteImport } from './routes/administracion/parametros'
 import { Route as AdministracionSeriesRouteImport } from './routes/administracion/series'
 import { Route as AdministracionUsuariosRouteImport } from './routes/administracion/usuarios'
+import { Route as AdministracionVentasHistoricasRouteImport } from './routes/administracion/ventas-historicas'
 import { Route as ComprobantesIndexRouteImport } from './routes/comprobantes/index'
 import { Route as ComprobantesComprobanteIdRouteImport } from './routes/comprobantes/$comprobanteId'
 import { Route as CotizacionesIndexRouteImport } from './routes/cotizaciones/index'
@@ -94,6 +95,12 @@ const AdministracionUsuariosRoute = AdministracionUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AdministracionRouteRoute,
 } as any)
+const AdministracionVentasHistoricasRoute =
+  AdministracionVentasHistoricasRouteImport.update({
+    id: '/ventas-historicas',
+    path: '/ventas-historicas',
+    getParentRoute: () => AdministracionRouteRoute,
+  } as any)
 const ComprobantesIndexRoute = ComprobantesIndexRouteImport.update({
   id: '/comprobantes/',
   path: '/comprobantes/',
@@ -124,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/administracion/parametros': typeof AdministracionParametrosRoute
   '/administracion/series': typeof AdministracionSeriesRoute
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
+  '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
@@ -141,6 +149,7 @@ export interface FileRoutesByTo {
   '/administracion/parametros': typeof AdministracionParametrosRoute
   '/administracion/series': typeof AdministracionSeriesRoute
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
+  '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/administracion': typeof AdministracionIndexRoute
   '/comprobantes': typeof ComprobantesIndexRoute
@@ -160,6 +169,7 @@ export interface FileRoutesById {
   '/administracion/parametros': typeof AdministracionParametrosRoute
   '/administracion/series': typeof AdministracionSeriesRoute
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
+  '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/administracion/parametros'
     | '/administracion/series'
     | '/administracion/usuarios'
+    | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/administracion/'
     | '/comprobantes/'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/administracion/parametros'
     | '/administracion/series'
     | '/administracion/usuarios'
+    | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/administracion'
     | '/comprobantes'
@@ -215,6 +227,7 @@ export interface FileRouteTypes {
     | '/administracion/parametros'
     | '/administracion/series'
     | '/administracion/usuarios'
+    | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/administracion/'
     | '/comprobantes/'
@@ -326,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministracionUsuariosRouteImport
       parentRoute: typeof AdministracionRouteRoute
     }
+    '/administracion/ventas-historicas': {
+      id: '/administracion/ventas-historicas'
+      path: '/ventas-historicas'
+      fullPath: '/administracion/ventas-historicas'
+      preLoaderRoute: typeof AdministracionVentasHistoricasRouteImport
+      parentRoute: typeof AdministracionRouteRoute
+    }
     '/comprobantes/': {
       id: '/comprobantes/'
       path: '/comprobantes'
@@ -357,6 +377,7 @@ interface AdministracionRouteRouteChildren {
   AdministracionParametrosRoute: typeof AdministracionParametrosRoute
   AdministracionSeriesRoute: typeof AdministracionSeriesRoute
   AdministracionUsuariosRoute: typeof AdministracionUsuariosRoute
+  AdministracionVentasHistoricasRoute: typeof AdministracionVentasHistoricasRoute
   AdministracionIndexRoute: typeof AdministracionIndexRoute
 }
 
@@ -367,6 +388,7 @@ const AdministracionRouteRouteChildren: AdministracionRouteRouteChildren = {
   AdministracionParametrosRoute: AdministracionParametrosRoute,
   AdministracionSeriesRoute: AdministracionSeriesRoute,
   AdministracionUsuariosRoute: AdministracionUsuariosRoute,
+  AdministracionVentasHistoricasRoute: AdministracionVentasHistoricasRoute,
   AdministracionIndexRoute: AdministracionIndexRoute,
 }
 
