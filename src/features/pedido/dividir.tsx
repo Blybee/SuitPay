@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { repartirCantidades } from '../../domain/pedido/partir.ts'
 import type {
   ErrorDePartir,
@@ -96,6 +96,13 @@ export function DividirPedido({
 }) {
   const [aviso, setAviso] = useState<string | null>(null)
   const [decisiones, setDecisiones] = useState<Record<string, Decision>>({})
+  const slotActivo = usarPedido((estado) => estado.slotActivo)
+
+  useEffect(() => {
+    setAviso(null)
+    setDecisiones({})
+    onAbierto(false)
+  }, [slotActivo, onAbierto])
 
   const reparto = useMemo(
     () => armarReparto(lineas, decisiones),

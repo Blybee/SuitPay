@@ -310,4 +310,56 @@ describe('partir hacia el otro slot', () => {
       7, 1,
     ])
   })
+
+  it('reiniciar el slot activo, como al guardar, no tumba el otro al recargar', async () => {
+    const pedido = usarPedido.getState()
+    pedido.agregarLinea(linea('PEGA', 1, 850))
+    pedido.agregarLinea(linea('CODO', 10, 180))
+    pedido.fijarTipoDocumento('factura')
+    pedido.partirHaciaElOtroSlot([
+      { codigo: 'CODO', seQueda: 3 },
+      { codigo: 'PEGA', seQueda: 0 },
+    ])
+
+    usarPedido.getState().reiniciarSlotActivo()
+
+    olvidarOtroSlotEnMemoria()
+    usarPedido.setState({
+      lineas: [
+        {
+          codigo: 'BASURA',
+          descripcion: 'x',
+          unidad: 'NIU',
+          cantidad: 9,
+          precio: 1,
+        },
+      ],
+      cliente: null,
+      tipoDocumento: 'nota_venta',
+      cotizacionId: null,
+      capturaId: null,
+      generacionPedido: null,
+      fechasDeuda: null,
+      claveIdempotencia: null,
+      comprobanteOrigenId: null,
+      comprobanteOrigenEtiqueta: null,
+      modoCotizacion: false,
+      restaurando: true,
+      slotActivo: 1,
+      segundoAbierto: false,
+    })
+
+    await usarPedido.getState().restaurar()
+
+    expect(usarPedido.getState().slotActivo).toBe(1)
+    expect(usarPedido.getState().segundoAbierto).toBe(true)
+    expect(usarPedido.getState().lineas).toEqual([])
+    usarPedido.getState().conmutarSlot()
+    expect(usarPedido.getState().tipoDocumento).toBe('nota_venta')
+    expect(usarPedido.getState().lineas.map((cada) => cada.codigo)).toEqual([
+      'CODO',
+      'PEGA',
+    ])
+    expect(usarPedido.getState().lineas[0]?.cantidad).toBe(7)
+  })
 })

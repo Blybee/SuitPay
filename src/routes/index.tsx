@@ -974,7 +974,9 @@ function Mostrador() {
         diaCivilLineas: null,
         totalDeudas: 0,
       }
-      usarPedido.getState().vaciar()
+      // No es vaciar(): borra el documento del slot y, al recargar, el otro
+      // workspace no vuelve. Reiniciar deja el documento vacío y el par intacto.
+      usarPedido.getState().reiniciarSlotActivo()
       limpiarContextoDeCotizacionEnCabecera()
       setAvisoCotizacion(null)
       void queryClient.invalidateQueries({
