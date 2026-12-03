@@ -17,13 +17,19 @@ import type {
 const TOLERANCIA_LINEA = 2.5
 const HUECO_FRAGMENTO = 20
 const DISTANCIA_COLUMNA = 48
+/**
+ * El encabezado real ocupa tres líneas a unos 8 pt. No se sube
+ * `TOLERANCIA_LINEA`: cada etiqueta conserva su y y su x, y solo se agrupan
+ * las líneas seguidas que son etiquetas.
+ */
+const ALCANCE_ENCABEZADO = 12
 
 type ClaseTexto = 'fecha' | 'tipo' | 'comprobante' | 'cliente'
 type ClaseMonto = 'valor' | 'igv' | 'total'
 
 interface AnclaTexto {
-  readonly clase: ClaseTexto
-  readonly x: number
+  clase: ClaseTexto
+  x: number
 }
 
 interface AnclaMonto {
@@ -150,8 +156,15 @@ function claseEncabezado(texto: string): ClaseTexto | ClaseMonto | null {
   ) {
     return 'tipo'
   }
-  if (plano === 'COMPROBANTE' || plano === 'NRO COMPROBANTE')
+  if (
+    plano === 'COMPROBANTE' ||
+    plano === 'COMPROB.' ||
+    plano === 'COMPROB' ||
+    plano === 'NRO COMPROBANTE' ||
+    plano === 'PAGO'
+  ) {
     return 'comprobante'
+  }
   if (plano === 'CLIENTE' || plano === 'RAZON SOCIAL' || plano === 'NOMBRE') {
     return 'cliente'
   }
@@ -173,7 +186,9 @@ function anclasDe(linea: Linea): Anclas | null {
       clase === 'comprobante' ||
       clase === 'cliente'
     ) {
-      textos.push({ clase, x: item.x })
+      const previa = textos.find((ancla) => ancla.clase === clase)
+      if (previa === undefined) textos.push({ clase, x: item.x })
+      else if (item.x < previa.x) previa.x = item.x
       continue
     }
     crudos.push({ clase, derecha: derechaDe(item) })
@@ -181,13 +196,47 @@ function anclasDe(linea: Linea): Anclas | null {
   if (!textos.some((ancla) => ancla.clase === 'fecha')) return null
   if (crudos.length < 3) return null
   crudos.sort((a, b) => a.derecha - b.derecha)
-  const ciclo: readonly ClaseMonto[] = ['valor', 'igv', 'total']
   const montos: AnclaMonto[] = crudos.map((crudo, indice) => ({
-    clase: ciclo[indice % 3] ?? 'total',
+    clase: crudo.clase,
     moneda: indice < 3 ? 'nacional' : 'extranjera',
     derecha: crudo.derecha,
   }))
   return { textos, montos }
+}
+
+function lineaDeEtiquetas(linea: Linea): boolean {
+  return linea.items.some((item) => claseEncabezado(item.str) !== null)
+}
+
+/**
+ * Une el bloque de encabezado (varias líneas cercanas) y toma la x de cada
+ * etiqueta en la línea donde está impresa.
+ */
+function bloqueDeEncabezado(
+  lineas: readonly Linea[],
+  indice: number,
+): { anclas: Anclas; fin: number } | null {
+  const origen = lineas[indice]
+  if (origen === undefined || !lineaDeEtiquetas(origen)) return null
+  const tomadas: Linea[] = [origen]
+  let fin = indice
+  for (let cursor = indice + 1; cursor < lineas.length; cursor += 1) {
+    const candidata = lineas[cursor]
+    const previa = tomadas.at(-1)
+    if (candidata === undefined || previa === undefined) break
+    const salto = previa.y - candidata.y
+    if (salto <= 0 || salto > ALCANCE_ENCABEZADO) break
+    if (!lineaDeEtiquetas(candidata)) break
+    if (candidata.items.some((item) => fechaIso(item.str) !== null)) break
+    tomadas.push(candidata)
+    fin = cursor
+  }
+  const anclas = anclasDe({
+    y: origen.y,
+    items: tomadas.flatMap((linea) => linea.items),
+  })
+  if (anclas === null) return null
+  return { anclas, fin }
 }
 
 function anclaTexto(anclas: Anclas, clase: ClaseTexto): AnclaTexto | undefined {
@@ -338,6 +387,9 @@ function esContinuacionIgnorada(texto: string): boolean {
     texto.startsWith('RESUMEN') ||
     texto.startsWith('VENTAS TOTAL') ||
     texto.startsWith('NOTA DE VENTA') ||
+    texto.startsWith('MONEDA EXTRANJERA') ||
+    texto.startsWith('EN MONEDA EXTRANJERA') ||
+    texto.startsWith('MONEDA NACIONAL') ||
     texto.startsWith('PAGINA') ||
     texto.startsWith('PAG.') ||
     /\bJR\./.test(texto)
@@ -454,17 +506,20 @@ export function interpretarVentasHistoricas(
   for (const pagina of paginas) {
     const lineas = lineasDe(pagina.items)
     let anclas: Anclas | null = null
-    for (const linea of lineas) {
-      if (anclas === null) {
-        anclas = anclasDe(linea)
-        if (anclas !== null) conColumnas = true
+    let indice = 0
+    while (indice < lineas.length) {
+      const linea = lineas[indice]
+      if (linea === undefined) break
+      const bloque = bloqueDeEncabezado(lineas, indice)
+      if (bloque !== null) {
+        anclas = bloque.anclas
+        conColumnas = true
+        indice = bloque.fin + 1
         continue
       }
+      indice += 1
+      if (anclas === null) continue
       const texto = textoDe(linea)
-      if (anclasDe(linea) !== null) {
-        anclas = anclasDe(linea)
-        continue
-      }
       if (esTotalGeneral(texto)) {
         soltar()
         generalImpreso = montosDeLinea(linea, anclas)

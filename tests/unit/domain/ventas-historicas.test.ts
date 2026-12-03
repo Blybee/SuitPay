@@ -9,7 +9,10 @@ import {
 import { centimosDeMontoImpreso } from '../../../src/domain/ventas-historicas/montos.ts'
 import { interpretarVentasHistoricas } from '../../../src/domain/ventas-historicas/parsear.ts'
 import type { InformeDeVentasHistoricas } from '../../../src/domain/ventas-historicas/tipos.ts'
-import { pdfDeVentasHistoricas } from '../../ayudas/pdf-ventas-historicas.ts'
+import {
+  pdfDeEncabezadoPartido,
+  pdfDeVentasHistoricas,
+} from '../../ayudas/pdf-ventas-historicas.ts'
 
 let informe: InformeDeVentasHistoricas
 
@@ -127,6 +130,77 @@ describe('resumen ficticio con la forma del PDF original', () => {
         0,
       ),
     ).toBe(mayor.totales.general.nacional.total)
+  })
+
+  it('el encabezado partido en tres líneas cuadra y el local sale del título', async () => {
+    const paginas = await extraerPaginas(pdfDeEncabezadoPartido())
+    const items = paginas[0]?.items ?? []
+    const yDe = (texto: string) => items.find((item) => item.str === texto)?.y
+    const yComprob = yDe('COMPROB.')
+    const yFecha = yDe('FECHA')
+    const yPago = yDe('PAGO')
+    if (yComprob === undefined || yFecha === undefined || yPago === undefined) {
+      throw new Error('el fixture no trae las tres líneas del encabezado')
+    }
+    expect(yComprob - yFecha).toBe(8)
+    expect(yFecha - yPago).toBe(8)
+    expect(items.filter((item) => item.str === 'VALOR VTA.')).toHaveLength(2)
+
+    const partido = interpretarVentasHistoricas(paginas)
+    expect(partido.diferencias).toEqual([])
+    expect(partido.cuadra).toBe(true)
+    expect(partido.localDelArchivo).toBe('paruro')
+    expect(partido.impreso.general.nacional).toEqual({
+      valor: 15_000,
+      igv: 2_700,
+      total: 17_700,
+    })
+    expect(partido.impreso.general.extranjera).toEqual({
+      valor: 2_297,
+      igv: 413,
+      total: 2_710,
+    })
+    expect(partido.calculado.general).toEqual(partido.impreso.general)
+    expect(partido.sumaMeses).toEqual({
+      nacional: { valor: 15_000, igv: 2_700, total: 17_700 },
+      extranjera: { valor: 2_297, igv: 413, total: 2_710 },
+    })
+
+    const soles = partido.comprobantes.find(
+      (comprobante) => comprobante.numero === '0000000101',
+    )
+    const extranjera = partido.comprobantes.find(
+      (comprobante) => comprobante.numero === '0000000202',
+    )
+    const contingencia = partido.comprobantes.find(
+      (comprobante) => comprobante.numero === '0000000303',
+    )
+    expect(soles).toMatchObject({
+      serie: 'B002',
+      tipo: 'F/V01',
+      local: 'lampa',
+      cliente: 'ANDES FICTICIOS S.A.C.',
+      montos: {
+        nacional: { valor: 10_000, igv: 1_800, total: 11_800 },
+        extranjera: { valor: 0, igv: 0, total: 0 },
+      },
+    })
+    expect(extranjera).toMatchObject({
+      serie: 'B003',
+      tipo: 'F/V02',
+      local: 'paruro',
+      cliente: 'IMPORTADORA FICTICIA S.A.C.',
+      montos: {
+        nacional: { valor: 0, igv: 0, total: 0 },
+        extranjera: { valor: 2_297, igv: 413, total: 2_710 },
+      },
+    })
+    expect(contingencia).toMatchObject({
+      serie: '0001',
+      tipo: 'C/B',
+      local: 'paruro',
+      cliente: 'TALLER FICTICIO S.A.C.',
+    })
   })
 
   it('seis mil comprobantes de un mes de Paruro quedan muy por debajo de 1 MB', () => {

@@ -1,0 +1,23 @@
+{
+  "encabezado-partido.pdf": {
+    "local": "paruro",
+    "general": {
+      "nacional": { "valor": 15000, "igv": 2700, "total": 17700 },
+      "extranjera": { "valor": 2297, "igv": 413, "total": 2710 }
+    },
+    "porTipo": {
+      "F/V01": {
+        "nacional": { "valor": 10000, "igv": 1800, "total": 11800 },
+        "extranjera": { "valor": 0, "igv": 0, "total": 0 }
+      },
+      "F/V02": {
+        "nacional": { "valor": 0, "igv": 0, "total": 0 },
+        "extranjera": { "valor": 2297, "igv": 413, "total": 2710 }
+      },
+      "C/B": {
+        "nacional": { "valor": 5000, "igv": 900, "total": 5900 },
+        "extranjera": { "valor": 0, "igv": 0, "total": 0 }
+      }
+    }
+  }
+}

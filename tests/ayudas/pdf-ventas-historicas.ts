@@ -492,3 +492,128 @@ export function pdfDeVentasHistoricas(): Uint8Array {
 
   return armarPdf([pagina1, pagina2])
 }
+
+/**
+ * Filas inventadas del encabezado partido. Los céntimos están repetidos en el
+ * test: si el generador y la afirmación se copian el uno al otro, el cuadre
+ * deja de comprobar el PDF.
+ */
+const FILAS_PARTIDAS: readonly FilaFuente[] = [
+  {
+    fecha: '15/03/2024',
+    tipo: 'F/V01',
+    comprobante: 'B002-0000000101',
+    cliente: ['ANDES FICTICIOS S.A.C.'],
+    nacional: { valor: 10_000, igv: 1_800, total: 11_800 },
+    extranjera: null,
+  },
+  {
+    fecha: '10/04/2024',
+    tipo: 'F/V02',
+    comprobante: 'B003-0000000202',
+    cliente: ['IMPORTADORA FICTICIA S.A.C.'],
+    nacional: null,
+    extranjera: { valor: 2_297, igv: 413, total: 2_710 },
+  },
+  {
+    fecha: '11/04/2024',
+    tipo: 'C/B',
+    comprobante: '0001-0000000303',
+    cliente: ['TALLER FICTICIO S.A.C.'],
+    nacional: { valor: 5_000, igv: 900, total: 5_900 },
+    extranjera: null,
+  },
+]
+
+/**
+ * Encabezado como en el PDF del sistema anterior: tres líneas a 8 pt.
+ * `COMPROB.` arriba, `FECHA | T/D | CLIENTE` en el medio, `PAGO` y los dos
+ * grupos `VALOR VTA. | IGV | TOTAL` abajo. El título es «NOTA DE VENTA
+ * PARURO»; la dirección sigue diciendo Jr. Lampa y no hay «VENTAS TOTAL».
+ * Después de los soles hay una sección «MONEDA EXTRANJERA».
+ */
+export function pdfDeEncabezadoPartido(): Uint8Array {
+  const columnas = columnasDe(0)
+  const yComprob = 560
+  const yFecha = yComprob - 8
+  const yMontos = yFecha - 8
+  let cuerpo = 'BT\n/F1 8 Tf\n'
+  cuerpo += izquierda(columnas.fecha, 640, 'EMPRESA FICTICIA S.A.C.')
+  cuerpo += izquierda(columnas.fecha, 626, 'Jr. Lampa 1062 - Lima')
+  cuerpo += izquierda(columnas.fecha, 612, 'RESUMEN DE VENTAS')
+  cuerpo += izquierda(columnas.fecha, 598, 'NOTA DE VENTA PARURO')
+  cuerpo += izquierda(columnas.comprobante, yComprob, 'COMPROB.')
+  cuerpo += izquierda(columnas.fecha, yFecha, 'FECHA')
+  cuerpo += izquierda(columnas.tipo, yFecha, 'T/D')
+  cuerpo += izquierda(columnas.cliente, yFecha, 'CLIENTE')
+  cuerpo += izquierda(columnas.comprobante, yMontos, 'PAGO')
+  cuerpo += derecha(columnas.valorN, yMontos, 'VALOR VTA.')
+  cuerpo += derecha(columnas.igvN, yMontos, 'IGV')
+  cuerpo += derecha(columnas.totalN, yMontos, 'TOTAL')
+  cuerpo += derecha(columnas.valorE, yMontos, 'VALOR VTA.')
+  cuerpo += derecha(columnas.igvE, yMontos, 'IGV')
+  cuerpo += derecha(columnas.totalE, yMontos, 'TOTAL')
+
+  let y = 520
+  const soles = FILAS_PARTIDAS[0]
+  if (soles === undefined) throw new Error('fixture_incompleto')
+  cuerpo += izquierda(columnas.fecha, y, `TIPO DE DOCUMENTO ${soles.tipo}`)
+  y -= 18
+  cuerpo += izquierda(columnas.fecha, y, soles.fecha)
+  cuerpo += izquierda(columnas.tipo, y, soles.tipo)
+  cuerpo += comprobanteEn(columnas, y, soles)
+  cuerpo += izquierda(columnas.cliente, y, soles.cliente[0] ?? '')
+  cuerpo = pintarMontos(
+    cuerpo,
+    columnas,
+    y,
+    soles.nacional,
+    soles.extranjera,
+    soles.fragmentarValor === true,
+  )
+  y -= 18
+  cuerpo = pintarTotal(
+    cuerpo,
+    columnas,
+    y,
+    `TOTAL TIPO DE DOCUMENTO ${soles.tipo}`,
+    sumar([soles]),
+  )
+  y -= 22
+  cuerpo += izquierda(columnas.fecha, y, 'MONEDA EXTRANJERA')
+  y -= 18
+  for (const fila of FILAS_PARTIDAS.slice(1)) {
+    cuerpo += izquierda(columnas.fecha, y, `TIPO DE DOCUMENTO ${fila.tipo}`)
+    y -= 18
+    cuerpo += izquierda(columnas.fecha, y, fila.fecha)
+    cuerpo += izquierda(columnas.tipo, y, fila.tipo)
+    cuerpo += comprobanteEn(columnas, y, fila)
+    cuerpo += izquierda(columnas.cliente, y, fila.cliente[0] ?? '')
+    cuerpo = pintarMontos(
+      cuerpo,
+      columnas,
+      y,
+      fila.nacional,
+      fila.extranjera,
+      fila.fragmentarValor === true,
+    )
+    y -= 18
+    cuerpo = pintarTotal(
+      cuerpo,
+      columnas,
+      y,
+      `TOTAL TIPO DE DOCUMENTO ${fila.tipo}`,
+      sumar([fila]),
+    )
+    y -= 22
+  }
+  cuerpo = pintarTotal(
+    cuerpo,
+    columnas,
+    y,
+    'TOTAL GENERAL',
+    sumar(FILAS_PARTIDAS),
+  )
+  cuerpo += 'ET\n'
+  return armarPdf([cuerpo])
+}
