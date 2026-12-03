@@ -10,6 +10,10 @@ export const HERMANAS_ADMIN = [
   { etiqueta: 'Parámetros', to: '/administracion/parametros' as const },
   { etiqueta: 'Aprendizaje', to: '/administracion/aprendizaje' as const },
   {
+    etiqueta: 'Ventas históricas',
+    to: '/administracion/ventas-historicas' as const,
+  },
+  {
     etiqueta: 'Clientes y transporte',
     to: '/administracion/clientes-transporte' as const,
   },

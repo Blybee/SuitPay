@@ -39,7 +39,9 @@ interface SesionInyectable {
 }
 
 /** Mintea un token con rol de vendedor y lo canjea por credenciales de sesión. */
-async function credencialesDeVendedor(apiKey: string): Promise<SesionInyectable> {
+async function credencialesDeVendedor(
+  apiKey: string,
+): Promise<SesionInyectable> {
   process.env['FIREBASE_AUTH_EMULATOR_HOST'] = AUTH_EMULADOR
 
   // Con AUTH emulator no hace falta credencial real (firebase-admin v14
@@ -126,7 +128,13 @@ export async function sembrarSesionDeVendedor(pagina: Page): Promise<void> {
   const { idToken, refreshToken } = await credencialesDeVendedor(apiKey)
 
   await pagina.addInitScript(
-    ({ idToken: token, refreshToken: refresco, apiKey: clave, uid, correo }) => {
+    ({
+      idToken: token,
+      refreshToken: refresco,
+      apiKey: clave,
+      uid,
+      correo,
+    }) => {
       const usuario = {
         uid,
         email: correo,
@@ -152,7 +160,13 @@ export async function sembrarSesionDeVendedor(pagina: Page): Promise<void> {
         JSON.stringify(usuario),
       )
     },
-    { idToken, refreshToken, apiKey, uid: VENDEDOR_E2E.uid, correo: VENDEDOR_E2E.correo },
+    {
+      idToken,
+      refreshToken,
+      apiKey,
+      uid: VENDEDOR_E2E.uid,
+      correo: VENDEDOR_E2E.correo,
+    },
   )
 }
 
@@ -192,6 +206,44 @@ export async function entrarComoAdministradorE2E(pagina: Page): Promise<void> {
   await pagina.getByLabel('Contraseña').fill(ADMIN_E2E.clave)
   await pagina.getByRole('button', { name: 'Entrar' }).click()
   await pagina.waitForURL(/\/administracion/, { timeout: 20_000 })
+}
+
+export const JEFE_E2E = {
+  uid: 'jefe-de-prueba',
+  correo: 'jefe@ejemplo.pe',
+  clave: 'prueba-1234',
+} as const
+
+/** Crea un jefe en el emulador de Auth y entra por /acceso. */
+export async function entrarComoJefeE2E(pagina: Page): Promise<void> {
+  process.env['FIREBASE_AUTH_EMULATOR_HOST'] = AUTH_EMULADOR
+  const aplicacion = initializeApp(
+    { projectId: PROYECTO },
+    `e2e-jefe-${randomUUID()}`,
+  )
+  try {
+    const auth = getAuth(aplicacion)
+    try {
+      await auth.getUser(JEFE_E2E.uid)
+    } catch {
+      await auth.createUser({
+        uid: JEFE_E2E.uid,
+        email: JEFE_E2E.correo,
+        password: JEFE_E2E.clave,
+      })
+    }
+    await auth.setCustomUserClaims(JEFE_E2E.uid, {
+      rol: 'jefe',
+      activo: true,
+    })
+  } finally {
+    await deleteApp(aplicacion)
+  }
+  await pagina.goto('/acceso')
+  await pagina.getByLabel('Correo').fill(JEFE_E2E.correo)
+  await pagina.getByLabel('Contraseña').fill(JEFE_E2E.clave)
+  await pagina.getByRole('button', { name: 'Entrar' }).click()
+  await pagina.waitForURL(/\/fichaje/, { timeout: 20_000 })
 }
 
 export async function entrarComoVendedorE2E(pagina: Page): Promise<void> {

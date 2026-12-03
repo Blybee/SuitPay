@@ -7,6 +7,8 @@ export interface ItemDeTexto {
   readonly str: string
   readonly x: number
   readonly y: number
+  /** Ancho en puntos, si el extractor lo midió. Sirve para anclar columnas. */
+  readonly ancho?: number
 }
 
 export interface PaginaDeTexto {

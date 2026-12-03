@@ -956,3 +956,45 @@ describeConEmulador('la regla por defecto niega', () => {
     )
   })
 })
+
+describeConEmulador(
+  'ventas históricas: leen admin y jefe, nadie escribe',
+  () => {
+    it('el administrador y el jefe leen un mes; el vendedor no, y nadie lo escribe', async () => {
+      await entorno.withSecurityRulesDisabled(async (contexto) => {
+        await setDoc(
+          doc(contexto.firestore(), 'ventas_historicas/paruro_2024-01'),
+          {
+            local: 'paruro',
+            periodo: '2024-01',
+            filas: '20240115|F/V01|B003|1|0|0|1|0|1|0|0|0',
+            clientes: ['ACME'],
+          },
+        )
+        await setDoc(
+          doc(contexto.firestore(), 'resumenes_ventas_historicas/paruro_2024'),
+          { local: 'paruro', anio: 2024 },
+        )
+      })
+      await assertSucceeds(
+        getDoc(doc(comoAdministrador(), 'ventas_historicas/paruro_2024-01')),
+      )
+      await assertSucceeds(
+        getDoc(doc(comoJefe(), 'resumenes_ventas_historicas/paruro_2024')),
+      )
+      await assertFails(
+        getDoc(doc(comoVendedor(), 'ventas_historicas/paruro_2024-01')),
+      )
+      await assertFails(
+        setDoc(doc(comoAdministrador(), 'ventas_historicas/paruro_2024-02'), {
+          local: 'paruro',
+        }),
+      )
+      await assertFails(
+        setDoc(doc(comoJefe(), 'ventas_historicas/paruro_2024-02'), {
+          local: 'paruro',
+        }),
+      )
+    })
+  },
+)

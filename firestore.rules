@@ -382,6 +382,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- Ventas históricas del sistema anterior --------------------------
+    //
+    // No son comprobantes de SuitPay. El cliente no escribe: importar y
+    // consultar pasan por funciones de servidor. Leen administrador y jefe.
+
+    match /ventas_historicas/{mesId} {
+      allow read: if esAdministrador() || esJefe();
+      allow write: if false; // pragma: allowlist secret
+    }
+
+    match /resumenes_ventas_historicas/{resumenId} {
+      allow read: if esAdministrador() || esJefe();
+      allow write: if false; // pragma: allowlist secret
+    }
+
     // --- Regla por defecto: negar ----------------------------------------
 
     match /{documento=**} {

@@ -133,6 +133,8 @@ export const COLECCIONES = {
   fichajes: 'fichajes',
   fichajeReservas: 'fichajeReservas',
   tiposDeCambio: 'tiposDeCambio',
+  ventasHistoricas: 'ventas_historicas',
+  resumenesVentasHistoricas: 'resumenes_ventas_historicas',
 } as const
 
 export const DOCUMENTOS = {
