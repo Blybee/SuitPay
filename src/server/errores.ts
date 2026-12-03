@@ -55,6 +55,8 @@ export const CODIGOS_DE_ERROR = {
   // --- Catálogo ------------------------------------------------------------
   archivo_no_interpretable: 'archivo_no_interpretable',
   codigos_duplicados: 'codigos_duplicados',
+  historico_no_cuadra: 'historico_no_cuadra',
+  historico_no_cabe: 'historico_no_cabe',
 
   memoria_llena: 'memoria_llena',
 
@@ -127,6 +129,10 @@ const MENSAJES: Record<CodigoDeError, string> = {
     'No se pudo interpretar el archivo. Revisa su formato.',
   codigos_duplicados:
     'El archivo tiene códigos de producto repetidos. Hay que resolverlos antes de publicar.',
+  historico_no_cuadra:
+    'El PDF no cuadra con los totales impresos. No se guardó nada.',
+  historico_no_cabe:
+    'Un mes de ese PDF no cabe en un documento. No se guardó nada.',
 
   entrada_ya_registrada: 'Ese trabajador ya tiene una entrada ese día.',
   solicitud_ya_resuelta: 'Esa solicitud ya no está pendiente.',
@@ -175,6 +181,8 @@ const REINTENTABLE: Record<CodigoDeError, boolean> = {
 
   archivo_no_interpretable: false,
   codigos_duplicados: false,
+  historico_no_cuadra: false, // pragma: allowlist secret
+  historico_no_cabe: false, // pragma: allowlist secret
 
   entrada_ya_registrada: false,
   solicitud_ya_resuelta: false,
