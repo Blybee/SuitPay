@@ -1,6 +1,11 @@
 import { definePDFJSModule, getDocumentProxy } from 'unpdf'
 import type { ItemDeTexto, PaginaDeTexto } from './tipos.ts'
 
+function anchoDe(item: object): number {
+  if (!('width' in item)) return 0
+  return typeof item.width === 'number' ? item.width : 0
+}
+
 function esItemDeTexto(item: unknown): item is {
   readonly str: string
   readonly transform: readonly number[]
@@ -49,10 +54,12 @@ export async function extraerPaginas(
           if (str.length === 0) continue
           const x = crudo.transform[4]
           const y = crudo.transform[5]
+          const ancho = anchoDe(crudo)
           items.push({
             str,
             x: typeof x === 'number' ? x : 0,
             y: typeof y === 'number' ? y : 0,
+            ancho,
           })
         }
         paginas.push({ items })
