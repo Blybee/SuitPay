@@ -829,7 +829,10 @@ function TarjetaDeCierre({
   readonly totales: TotalesDeUnLocal
 }) {
   return (
-    <div className="rounded-2xl border border-borde bg-papel px-4 py-3 shadow-sm">
+    <div
+      className="rounded-2xl border border-borde bg-papel px-4 py-3 shadow-sm"
+      data-cierre-tarjeta={titulo}
+    >
       <p className="text-etiqueta text-desvaida">{titulo}</p>
       <p className="font-mono text-cabecera font-bold tabular-nums text-tinta">
         {formatearImporte(totales.total)}
