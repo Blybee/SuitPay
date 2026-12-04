@@ -19,6 +19,8 @@ export interface DatosDePdfInterno {
   readonly cliente: string | null
   readonly lineas: readonly LineaDePdfInterno[]
   readonly total: Centimos
+  /** NVL o NVP. Vacía o ausente: el título histórico, sin serie. */
+  readonly serie?: string | null
 }
 
 const ANCHO_PAGINA = 595
@@ -244,9 +246,12 @@ function dibujarTitulo(
   y: number,
   clase: ClaseDePdfInterno,
   numero: number | null,
+  serie?: string | null,
 ): string {
   const palabras = clase === 'cotizacion' ? 'COTIZACIÓN' : 'NOTA DE VENTA'
-  const resto = ` N° ${correlativoInterno(numero)}`
+  const codigo = serie?.trim().toUpperCase() ?? ''
+  const marca = codigo === 'NVL' || codigo === 'NVP' ? `${codigo}-` : ''
+  const resto = ` N° ${marca}${correlativoInterno(numero)}`
   const wPalabras = anchoDe(palabras, TAMANO_TITULO, '/F2')
   const wResto = anchoDe(resto, TAMANO_TITULO, '/F1')
   const x = CENTRO - (wPalabras + wResto) / 2
@@ -275,6 +280,7 @@ function dibujarEncabezadoComercial(
   clase: ClaseDePdfInterno,
   numero: number | null,
   cliente: string,
+  serie?: string | null,
 ): { readonly contenido: string; readonly y: number } {
   let y = 802
   let contenido = textoEn(
@@ -295,7 +301,7 @@ function dibujarEncabezadoComercial(
   y -= INTERLINEADO
   contenido += textoEn(MARGEN_X, y, EMISOR_INTERNO.ruc, TAMANO_EMISOR)
   y -= 28
-  contenido += dibujarTitulo(y, clase, numero)
+  contenido += dibujarTitulo(y, clase, numero, serie)
   y -= 24
   contenido += textoEn(MARGEN_X, y, `CLIENTE: ${cliente}`, TAMANO_CUERPO)
   y -= 22
@@ -342,6 +348,7 @@ export function bytesDePdfInterno(datos: DatosDePdfInterno): Uint8Array {
         datos.clase,
         datos.numero,
         cliente,
+        datos.serie,
       )
       pagina = encabezado.contenido
       y = encabezado.y

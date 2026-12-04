@@ -1,7 +1,7 @@
 import { fallar } from '../errores.ts'
 import type { ProveedorDeEmision } from '../proveedor/interfaz.ts'
 import type { AlmacenDeEmision, Comprobante } from './almacen.ts'
-import { idDeSerie } from './almacen.ts'
+import { idDeSerieConfirmada } from './almacen.ts'
 import {
   estadoSegunProveedor,
   sePuedeInvocarEmision,
@@ -173,7 +173,11 @@ async function consultarUno(
 
   if (ventaEstaCerrada(estado) && comprobante.serie !== '') {
     await contexto.almacen.confirmarCorrelativo(
-      idDeSerie(comprobante.vendedorId, comprobante.tipoDocumento),
+      idDeSerieConfirmada(
+        comprobante.vendedorId,
+        comprobante.tipoDocumento,
+        comprobante.serie,
+      ),
       comprobante.numero,
     )
   }

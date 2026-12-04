@@ -189,6 +189,7 @@ export const leerMiSerieFn = createServerFn({ method: 'GET' })
         serie: await leerSerieDeVendedor(
           identidad.uid,
           data.tipoDocumento,
+          identidad.rol,
         ),
       }
     }),

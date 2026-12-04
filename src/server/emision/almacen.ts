@@ -149,6 +149,7 @@ export interface DeudaDeVecino {
 
 export {
   idDeSerie,
+  idDeSerieConfirmada,
   tipoDeSerieEsCompartida,
   VENDEDOR_DE_SERIE_COMPARTIDA,
 } from '../../domain/documentos/tipos.ts'

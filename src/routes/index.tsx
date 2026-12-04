@@ -308,7 +308,9 @@ function Mostrador() {
       ): string | null => {
         const serie = respuesta.ok ? (respuesta.serie ?? null) : null
         if (serie === null || !serie.activa) return null
-        return String(serie.ultimoNumero + 1).padStart(10, '0')
+        const codigo = serie.serie.trim().toUpperCase()
+        if (codigo === 'NVL' || codigo === 'NVP') return codigo
+        return null
       }
       setSeriesCabecera({
         boleta: serieDe(boleta),

@@ -5,8 +5,11 @@ import {
 import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
 import {
   esLocal,
+  idDeSerieNotaVenta,
   resolverLocalDeVendedor,
+  SERIE_NOTA_VENTA,
 } from '../../domain/locales/mapa.ts'
+import { localDeVendedor } from '../locales/de-vendedor.ts'
 import type { Local } from '../../domain/locales/mapa.ts'
 import { fallar } from '../errores.ts'
 import { esFaseDemo, PREFIJO_ID_DEMO } from '../fase-operacion.ts'
@@ -151,7 +154,13 @@ export async function listarSeries(): Promise<readonly SerieAdministrativa[]> {
 export async function leerSerieDeVendedor(
   vendedorId: string,
   tipoDocumento: TipoDeDocumento,
+  rol?: string,
 ): Promise<SerieAdministrativa | null> {
+  if (tipoDocumento === 'nota_venta' && rol === 'vendedor') {
+    const resultado = await localDeVendedor(vendedorId, rol)
+    if (resultado.estado !== 'local') return null
+    return asegurarSerieNotaVenta(resultado.local)
+  }
   if (tipoDeSerieEsCompartida(tipoDocumento)) {
     await asegurarSerieCompartida(tipoDocumento)
   }
@@ -160,6 +169,41 @@ export async function leerSerieDeVendedor(
   if (!doc.exists) return null
   const datos: Datos = { ...doc.data() }
   return leerSerie(doc.id, datos)
+}
+
+/**
+ * Crea el contador NVL o NVP si no existe. No reinicia uno que ya cuenta
+ * y no toca las notas históricas del correlativo compartido.
+ */
+export async function asegurarSerieNotaVenta(
+  local: Local,
+): Promise<SerieAdministrativa> {
+  const id = idDeSerieNotaVenta(local)
+  const col = bd().collection(COLECCIONES.series)
+  const existente = await col.doc(id).get()
+  if (existente.exists) {
+    return leerSerie(id, { ...existente.data() })
+  }
+  const documento = {
+    serie: SERIE_NOTA_VENTA[local],
+    tipoDocumento: 'nota_venta' as const,
+    vendedorId: local,
+    numeroInicial: 1,
+    ultimoNumero: 0,
+    ultimoNumeroConfirmado: 0,
+    activa: true,
+    serieIdEnProveedor: null,
+    establecimientoId: null,
+    local,
+  }
+  try {
+    await col.doc(id).create(documento)
+  } catch (error) {
+    const otra = await col.doc(id).get()
+    if (otra.exists) return leerSerie(id, { ...otra.data() })
+    throw error
+  }
+  return leerSerie(id, documento)
 }
 
 /**
@@ -183,9 +227,13 @@ async function asegurarSerieCompartida(
   const instantanea = await col.where('tipoDocumento', '==', tipo).get()
   if (instantanea.empty) return
 
-  const candidatos = instantanea.docs.map((doc) =>
-    leerSerie(doc.id, { ...doc.data() }),
-  )
+  const deLocal = new Set<string>([
+    idDeSerieNotaVenta('lampa'),
+    idDeSerieNotaVenta('paruro'),
+  ])
+  const candidatos = instantanea.docs
+    .filter((doc) => !deLocal.has(doc.id))
+    .map((doc) => leerSerie(doc.id, { ...doc.data() }))
   const mejor =
     candidatos.find((cada) => cada.activa) ??
     candidatos.reduce((acc, cada) =>

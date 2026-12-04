@@ -10,7 +10,13 @@ import {
   diaEnLima,
   finExclusivoDelDiaEnLima,
 } from '../../domain/anulacion/ventana.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { exigirIdentidad } from '../../server/auth/verificar.ts'
+import { localDeVendedor } from '../../server/locales/de-vendedor.ts'
+import {
+  asegurarSerieNotaVenta,
+  listarEstablecimientos,
+} from '../../server/series/gestionar.ts'
 import { COLECCIONES, DOCUMENTOS, bd } from '../../server/firebase/admin.ts'
 import { ErrorDeSuitPay, esErrorDeSuitPay, fallar } from '../../server/errores.ts'
 import { proveedorActual } from '../../server/proveedor/actual.ts'
@@ -114,6 +120,37 @@ interface ParametrosDelSistema {
 }
 
 /**
+ * Nota de venta de un vendedor: el contador de su local.
+ * Admin y jefe siguen en el correlativo compartido (mostrador de pruebas).
+ * Un vendedor sin local resuelto no cae en ese compartido.
+ */
+async function localDeNotaDeVenta(
+  uid: string,
+  rol: string,
+): Promise<Local | undefined> {
+  if (rol !== 'vendedor') return undefined
+  let resultado = await localDeVendedor(uid, rol)
+  if (resultado.estado === 'desconocido') {
+    try {
+      const lista = await listarEstablecimientos()
+      resultado = await localDeVendedor(uid, rol, {
+        establecimientos: lista.map((cada) => ({
+          id: cada.id,
+          nombre: cada.nombre,
+        })),
+      })
+    } catch (error) {
+      console.error('[SuitPay] nota de venta sin catálogo de local', error)
+    }
+  }
+  if (resultado.estado !== 'local') {
+    fallar('serie_no_configurada', { tipoDocumento: 'nota_venta' })
+  }
+  await asegurarSerieNotaVenta(resultado.local)
+  return resultado.local
+}
+
+/**
  * Lee los parámetros de `config/parametros`.
  *
  * Es **una lectura por emisión**, y es deliberado: el umbral es de origen
@@ -168,6 +205,10 @@ export const emitir = createServerFn({ method: 'POST' })
 
     const parametros = await leerParametros()
     const precioCatalogoPorCodigo = await leerPreciosDeCatalogo()
+    const local =
+      data.tipoDocumento === 'nota_venta'
+        ? await localDeNotaDeVenta(identidad.uid, identidad.rol)
+        : undefined
 
     try {
       const comprobante = await emitirComprobante(
@@ -179,6 +220,7 @@ export const emitir = createServerFn({ method: 'POST' })
           formatoImpresion: parametros.formatoImpresionPorDefecto,
           precioCatalogoPorCodigo,
           inventario: new AlmacenDeInventarioFirestore(),
+          ...(local !== undefined ? { local } : {}),
         },
         { ...data, cliente: data.cliente ?? null, fechasDeuda: data.fechasDeuda ?? null },
       )

@@ -18,6 +18,7 @@ export function blobDePdfDeNotaVenta(comprobante: Comprobante): Blob {
       importe: linea.importe,
     })),
     total: comprobante.total,
+    serie: comprobante.serie,
   })
   const copia = new ArrayBuffer(bytes.byteLength)
   new Uint8Array(copia).set(bytes)

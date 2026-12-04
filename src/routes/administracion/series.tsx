@@ -211,7 +211,7 @@ function PantallaDeSeries() {
       }
       avisar(
         'exito',
-        'Numeración de nota de venta asignada. Es local y compartida por todos los vendedores.',
+        'Numeración compartida guardada. Las notas nuevas de un vendedor usan NVL o NVP según su local.',
       )
       await cargar(true)
     } catch (err) {
@@ -254,7 +254,7 @@ function PantallaDeSeries() {
     <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-8">
       <CabeceraAdmin
         titulo="Series y establecimientos"
-        descripcion="Boleta y factura: una serie por vendedor. Guía y nota de venta: un correlativo para todos. En DEMO las reguladas se guardan en Firestore sin sync al proveedor."
+        descripcion="Boleta y factura: una serie por vendedor. La nota de venta nueva usa NVL o NVP según el local del emisor. La numeración compartida queda para el historial. En DEMO las reguladas se guardan en Firestore sin sync al proveedor."
       />
 
       <section className="rounded-3xl border border-borde bg-papel p-6">

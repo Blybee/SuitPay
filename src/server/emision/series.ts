@@ -4,6 +4,9 @@ import {
   serieEsValida,
 } from '../../domain/documentos/tipos.ts'
 import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
+import { idDeSerieNotaVenta } from '../../domain/locales/mapa.ts'
 import { fallar } from '../errores.ts'
 import { idDeSerie, tipoDeSerieEsCompartida } from './almacen.ts'
 import type { Serie, TransaccionDeEmision } from './almacen.ts'
@@ -52,8 +55,12 @@ export async function reclamarCorrelativo(
   transaccion: TransaccionDeEmision,
   vendedorId: string,
   tipo: TipoDeDocumento,
+  local?: Local | null,
 ): Promise<CorrelativoReclamado> {
-  const serieId = idDeSerie(vendedorId, tipo)
+  const serieId =
+    tipo === 'nota_venta' && esLocal(local)
+      ? idDeSerieNotaVenta(local)
+      : idDeSerie(vendedorId, tipo)
   const serie = await transaccion.leerSerie(serieId)
 
   if (serie === undefined || !serie.activa) {

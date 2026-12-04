@@ -8,6 +8,12 @@
  * sistema no puede confundirlos ni al mostrarlos ni al numerarlos.
  */
 
+import {
+  idDeSerieNotaVenta,
+  localDeSerieNotaVenta,
+  serieNotaVentaEsValida,
+} from '../locales/mapa.ts'
+
 export const TIPOS_DE_DOCUMENTO = [
   'boleta',
   'factura',
@@ -135,8 +141,9 @@ export function consumeCorrelativoInterno(tipo: TipoDeDocumento): boolean {
 }
 
 /**
- * Guía y nota de venta: un correlativo para todos los vendedores.
- * Boleta y factura siguen siendo una serie por vendedor.
+ * Guía: un correlativo para todos. La nota de venta nueva es una por local
+ * (`idDeSerieNotaVenta`); este id compartido queda para el historial y el
+ * mostrador de pruebas del administrador.
  */
 export const VENDEDOR_DE_SERIE_COMPARTIDA = 'compartida'
 
@@ -149,6 +156,23 @@ export function idDeSerie(vendedorId: string, tipo: TipoDeDocumento): string {
     return `${VENDEDOR_DE_SERIE_COMPARTIDA}__${tipo}`
   }
   return `${vendedorId}__${tipo}`
+}
+
+/**
+ * Dónde se confirma el número ya reclamado. Una nota NVL/NVP confirma
+ * el contador de su local. Serie vacía (historial y pruebas) confirma
+ * el compartido.
+ */
+export function idDeSerieConfirmada(
+  vendedorId: string,
+  tipo: TipoDeDocumento,
+  serie: string,
+): string {
+  if (tipo === 'nota_venta') {
+    const local = localDeSerieNotaVenta(serie)
+    if (local !== null) return idDeSerieNotaVenta(local)
+  }
+  return idDeSerie(vendedorId, tipo)
 }
 
 /**
@@ -165,6 +189,7 @@ export function etiquetaDeAdvertencia(tipo: TipoDeDocumento): string | null {
 
 /** Serie válida: hasta cuatro caracteres y con el prefijo que exige el tipo. */
 export function serieEsValida(tipo: TipoDeDocumento, serie: string): boolean {
+  if (tipo === 'nota_venta') return serieNotaVentaEsValida(serie)
   const reglas = REGLAS[tipo]
   if (!reglas.consumeSerieRegulada) return serie === ''
   if (serie.length === 0 || serie.length > 4) return false
