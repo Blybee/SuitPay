@@ -18,6 +18,12 @@ export const esquemaDeResumenDeVentas = z
       .string()
       .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
       .describe('Mes civil en America/Lima, formato AAAA-MM.'),
+    local: z
+      .enum(['lampa', 'paruro'])
+      .optional()
+      .describe(
+        'Opcional. Si viene, el total y los tops son solo de ese local. El desglose por local sigue siendo el del mes completo.',
+      ),
   })
   .strict()
 
@@ -73,6 +79,20 @@ const esquemaDeSalida = z
       .describe(
         'Hasta cinco clientes, de mayor a menor total. Incluye documento y razón social. Sin dirección, teléfono ni correo.',
       ),
+    porLocal: z
+      .object({
+        lampa: puesto.describe('Ventas emitidas en Lampa.'),
+        paruro: puesto.describe('Ventas emitidas en Paruro.'),
+      })
+      .strict()
+      .describe('Desglose del mes. No incluye el historial sin local.'),
+    sinLocal: puesto.describe(
+      'Historial sin local. No entra en el total de ambos locales.',
+    ),
+    totalAmbosLocalesCentimos: z
+      .number()
+      .int()
+      .describe('Lampa más Paruro. El historial sin local no entra.'),
     topProductos: z
       .array(
         puesto
@@ -92,13 +112,13 @@ export function registrarResumenDeVentas(servidor: McpServer): void {
     {
       title: 'Resumen de ventas',
       description:
-        'Resume un mes de ventas en America/Lima. Incluye boleta, factura y nota de venta. Excluye anulados, rechazados, indeterminados e internos de contingencia. Los montos ya incluyen IGV y están en céntimos. El top de clientes incluye documento y razón social.',
+        'Resume un mes de ventas en America/Lima. Incluye boleta, factura y nota de venta, con desglose de Lampa y Paruro. Excluye anulados, rechazados, indeterminados e internos de contingencia. Los montos ya incluyen IGV y están en céntimos. local es opcional y no hace falta para la llamada de siempre.',
       inputSchema: esquemaDeResumenDeVentas,
       outputSchema: esquemaDeSalida,
       annotations: { readOnlyHint: true },
     },
-    async ({ periodo }) => {
-      const resumen = await resumenDeVentas({ periodo })
+    async ({ periodo, local }) => {
+      const resumen = await resumenDeVentas({ periodo, local })
       const salida = {
         periodo: resumen.periodo,
         totalCentimos: resumen.totalCentimos,
@@ -106,6 +126,9 @@ export function registrarResumenDeVentas(servidor: McpServer): void {
         ticketPromedioCentimos: resumen.ticketPromedioCentimos,
         ventasSinResolver: resumen.ventasSinResolver,
         porTipo: resumen.porTipo,
+        porLocal: resumen.porLocal,
+        sinLocal: resumen.sinLocal,
+        totalAmbosLocalesCentimos: resumen.totalAmbosLocalesCentimos,
         topVendedores: resumen.topVendedores,
         topClientes: resumen.topClientes,
         topProductos: resumen.topProductos,

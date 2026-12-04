@@ -5,6 +5,8 @@ import {
   periodoEstaCerrado,
   periodoEsValido,
 } from '../../domain/comprobantes/periodo-lima.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { resumirPeriodo } from '../../domain/comprobantes/resumen-periodo.ts'
 import type {
   FilaDeVenta,
@@ -22,6 +24,8 @@ export async function resumenDeVentas(opciones: {
   readonly periodo: string
   readonly ahora?: Date
   readonly base?: Firestore
+  /** Filtra el titular. No sustituye el resumen guardado del mes completo. */
+  readonly local?: Local
 }): Promise<ResumenGuardado> {
   if (!periodoEsValido(opciones.periodo)) {
     throw new Error(`Periodo con forma inesperada: ${opciones.periodo}`)
@@ -29,18 +33,24 @@ export async function resumenDeVentas(opciones: {
   const ahora = opciones.ahora ?? new Date()
   const base = opciones.base ?? bd()
   const ref = base.collection(COLECCIONES.resumenesVentas).doc(opciones.periodo)
+  const cerrado = periodoEstaCerrado(opciones.periodo, ahora)
 
-  if (periodoEstaCerrado(opciones.periodo, ahora)) {
+  if (opciones.local === undefined && cerrado) {
     const guardado = await ref.get()
-    if (guardado.exists) return leerGuardado(guardado.data(), opciones.periodo)
+    if (guardado.exists) {
+      const leido = leerGuardado(guardado.data(), opciones.periodo)
+      if (leido !== null) return leido
+    }
   }
 
   const resumen = resumirPeriodo(
     await filasDelMes(base, opciones.periodo),
     opciones.periodo,
+    opciones.local,
   )
   if (
-    !periodoEstaCerrado(opciones.periodo, ahora) ||
+    opciones.local !== undefined ||
+    !cerrado ||
     resumen.ventasSinResolver > 0
   ) {
     return { ...resumen, materializadoEn: null }
@@ -52,7 +62,9 @@ export async function resumenDeVentas(opciones: {
   } catch (error) {
     if (!yaExiste(error)) throw error
     const guardado = await ref.get()
-    return leerGuardado(guardado.data(), opciones.periodo)
+    const leido = leerGuardado(guardado.data(), opciones.periodo)
+    if (leido !== null) return leido
+    await ref.set({ resumen, materializadoEn }, { merge: true })
   }
   return { ...resumen, materializadoEn: ahora.toISOString() }
 }
@@ -78,6 +90,7 @@ async function filasDelMes(
         'cliente',
         'anulacion',
         'lineas',
+        'local',
       )
       .limit(PAGINA)
     if (cursor !== undefined) consulta = consulta.startAfter(cursor)
@@ -103,6 +116,7 @@ function filaDe(datos: FirebaseFirestore.DocumentData): FilaDeVenta {
         }
       : null,
     anulacion: datos['anulacion'] ?? null,
+    local: esLocal(datos['local']) ? datos['local'] : null,
     lineas: Array.isArray(lineas)
       ? lineas.filter(lineaEsMapa).map((linea) => ({
           codigo: texto(linea['codigo']),
@@ -116,12 +130,10 @@ function filaDe(datos: FirebaseFirestore.DocumentData): FilaDeVenta {
 function leerGuardado(
   datos: FirebaseFirestore.DocumentData | undefined,
   periodo: string,
-): ResumenGuardado {
+): ResumenGuardado | null {
   const resumen = datos?.['resumen']
   const marca = datos?.['materializadoEn']
-  if (!esResumen(resumen) || !(marca instanceof Timestamp)) {
-    throw new Error(`Resumen guardado ilegible: ${periodo}`)
-  }
+  if (!esResumen(resumen) || !(marca instanceof Timestamp)) return null
   return { ...resumen, periodo, materializadoEn: marca.toDate().toISOString() }
 }
 
@@ -131,7 +143,18 @@ function esResumen(valor: unknown): valor is ResumenDePeriodo {
   return (
     typeof candidato.totalCentimos === 'number' &&
     typeof candidato.cantidad === 'number' &&
-    Array.isArray(candidato.porTipo)
+    Array.isArray(candidato.porTipo) &&
+    desgloseDeLocal(candidato.porLocal) &&
+    typeof candidato.totalAmbosLocalesCentimos === 'number'
+  )
+}
+
+function desgloseDeLocal(valor: unknown): boolean {
+  if (typeof valor !== 'object' || valor === null) return !1
+  const desglose = valor as { lampa?: { totalCentimos?: unknown }; paruro?: { totalCentimos?: unknown } }
+  return (
+    typeof desglose.lampa?.totalCentimos === 'number' &&
+    typeof desglose.paruro?.totalCentimos === 'number'
   )
 }
 

@@ -18,6 +18,7 @@ function fila(
     cliente: null,
     anulacion: null,
     lineas: [],
+    local: null,
     ...parcial,
   }
 }
@@ -99,11 +100,50 @@ describe('mes civil de Lima', () => {
   })
 })
 
+describe('desglose por local', () => {
+  const filas = [
+    fila({ total: 100, local: 'lampa' }),
+    fila({ total: 40, local: 'paruro' }),
+    fila({ total: 10, local: null }),
+  ]
+
+  it('suma el mes completo y deja el historial fuera del total de ambos', () => {
+    const resumen = resumirPeriodo(filas, '2020-11')
+    expect(resumen.totalCentimos).toBe(150)
+    expect(resumen.porLocal.lampa.totalCentimos).toBe(100)
+    expect(resumen.porLocal.paruro.totalCentimos).toBe(40)
+    expect(resumen.sinLocal.totalCentimos).toBe(10)
+    expect(resumen.totalAmbosLocalesCentimos).toBe(140)
+  })
+
+  it('un filtro de Lampa cambia el titular y conserva el desglose del mes', () => {
+    const resumen = resumirPeriodo(filas, '2020-11', 'lampa')
+    expect(resumen.totalCentimos).toBe(100)
+    expect(resumen.cantidad).toBe(1)
+    expect(resumen.porTipo.find((puesto) => puesto.tipo === 'boleta')).toEqual({
+      tipo: 'boleta',
+      totalCentimos: 100,
+      cantidad: 1,
+    })
+    expect(resumen.porLocal.paruro.totalCentimos).toBe(40)
+    expect(resumen.totalAmbosLocalesCentimos).toBe(140)
+    expect(resumen.sinLocal.totalCentimos).toBe(10)
+  })
+})
+
 describe('esquema de resumen_ventas', () => {
   it('rechaza un mes imposible y una clave de más', () => {
     expect(
       esquemaDeResumenDeVentas.safeParse({ periodo: '2020-11' }).success,
     ).toBe(true)
+    expect(
+      esquemaDeResumenDeVentas.safeParse({ periodo: '2020-11', local: 'lampa' })
+        .success,
+    ).toBe(true)
+    expect(
+      esquemaDeResumenDeVentas.safeParse({ periodo: '2020-11', local: 'lima' })
+        .success,
+    ).not.toBe(true)
     expect(
       esquemaDeResumenDeVentas.safeParse({ periodo: '2020-13' }).success,
     ).toBe(false)
