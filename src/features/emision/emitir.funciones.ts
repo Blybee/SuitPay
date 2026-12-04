@@ -10,7 +10,13 @@ import {
   diaEnLima,
   finExclusivoDelDiaEnLima,
 } from '../../domain/anulacion/ventana.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { exigirIdentidad } from '../../server/auth/verificar.ts'
+import { localDeVendedor } from '../../server/locales/de-vendedor.ts'
+import {
+  asegurarSerieNotaVenta,
+  listarEstablecimientos,
+} from '../../server/series/gestionar.ts'
 import { COLECCIONES, DOCUMENTOS, bd } from '../../server/firebase/admin.ts'
 import { ErrorDeSuitPay, esErrorDeSuitPay, fallar } from '../../server/errores.ts'
 import { proveedorActual } from '../../server/proveedor/actual.ts'
@@ -114,6 +120,42 @@ interface ParametrosDelSistema {
 }
 
 /**
+ * Local que se guarda en el comprobante.
+ * Admin y jefe no tienen local. Un vendedor sin local resuelto emite
+ * boleta o factura igual, y el comprobante queda sin local.
+ * La nota de venta no cae en el correlativo compartido.
+ */
+async function localDelEmisor(
+  uid: string,
+  rol: string,
+  tipo: string,
+): Promise<Local | null | undefined> {
+  if (rol !== 'vendedor') return undefined
+  let resultado = await localDeVendedor(uid, rol)
+  if (resultado.estado === 'desconocido') {
+    try {
+      const lista = await listarEstablecimientos()
+      resultado = await localDeVendedor(uid, rol, {
+        establecimientos: lista.map((cada) => ({
+          id: cada.id,
+          nombre: cada.nombre,
+        })),
+      })
+    } catch (error) {
+      console.error('[SuitPay] emisión sin catálogo de local', error)
+    }
+  }
+  if (tipo === 'nota_venta') {
+    if (resultado.estado !== 'local') {
+      fallar('serie_no_configurada', { tipoDocumento: 'nota_venta' })
+    }
+    await asegurarSerieNotaVenta(resultado.local)
+    return resultado.local
+  }
+  return resultado.estado === 'local' ? resultado.local : null
+}
+
+/**
  * Lee los parámetros de `config/parametros`.
  *
  * Es **una lectura por emisión**, y es deliberado: el umbral es de origen
@@ -168,6 +210,11 @@ export const emitir = createServerFn({ method: 'POST' })
 
     const parametros = await leerParametros()
     const precioCatalogoPorCodigo = await leerPreciosDeCatalogo()
+    const local = await localDelEmisor(
+      identidad.uid,
+      identidad.rol,
+      data.tipoDocumento,
+    )
 
     try {
       const comprobante = await emitirComprobante(
@@ -179,6 +226,7 @@ export const emitir = createServerFn({ method: 'POST' })
           formatoImpresion: parametros.formatoImpresionPorDefecto,
           precioCatalogoPorCodigo,
           inventario: new AlmacenDeInventarioFirestore(),
+          ...(local !== undefined ? { local } : {}),
         },
         { ...data, cliente: data.cliente ?? null, fechasDeuda: data.fechasDeuda ?? null },
       )

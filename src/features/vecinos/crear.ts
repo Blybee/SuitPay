@@ -8,6 +8,7 @@ import { diaEnLima } from '../../domain/anulacion/ventana.ts'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
 import { esPermisoDenegado } from '../../infra/firebase/errores.ts'
 import { reservarNumeroCotizacionFn } from '../cotizaciones/cotizaciones.funciones.ts'
+import { origenParaNuevaCotizacion } from '../cotizaciones/origen.ts'
 import type { ClienteDelPedido } from '../pedido/almacen.ts'
 
 export interface ResultadoCrearVecino {
@@ -67,6 +68,7 @@ export async function crearCotizacionVecino(datos: {
       creadoPor: datos.uid,
       creadoEn: serverTimestamp(),
       actualizadoEn: serverTimestamp(),
+      ...(await origenParaNuevaCotizacion()),
     }
     try {
       await setDoc(referencia, payload)

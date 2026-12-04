@@ -35,6 +35,8 @@ function vecinoDePrueba(): Cotizacion {
     generacionPedido: 0,
     diaCivilLineas: null,
     totalDeudas: 0,
+    local: null,
+    establecimientoId: null,
   }
 }
 

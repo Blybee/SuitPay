@@ -1,3 +1,5 @@
+import type { Local } from '../locales/mapa.ts'
+
 const TIPOS_DE_VENTA = ['boleta', 'factura', 'nota_venta'] as const
 const ESTADOS_FUERA = new Set(['anulado', 'rechazado', 'indeterminado'])
 const TOPE = 5
@@ -14,6 +16,8 @@ export interface FilaDeVenta {
     readonly denominacion: string
   } | null
   readonly anulacion: unknown
+  /** Ausente o nulo: historial anterior al desglose. */
+  readonly local?: Local | null
   readonly lineas: readonly {
     readonly codigo: string
     readonly descripcion: string
@@ -47,11 +51,23 @@ export interface PuestoDeProducto {
   readonly cantidad: number
 }
 
+export interface TotalesDeLocalEnPeriodo {
+  readonly totalCentimos: number
+  readonly cantidad: number
+}
+
 export interface ResumenDePeriodo {
   readonly periodo: string
   readonly totalCentimos: number
   readonly cantidad: number
   readonly ticketPromedioCentimos: number
+  readonly porLocal: {
+    readonly lampa: TotalesDeLocalEnPeriodo
+    readonly paruro: TotalesDeLocalEnPeriodo
+  }
+  /** Historial sin local. No entra en `totalAmbosLocalesCentimos`. */
+  readonly sinLocal: TotalesDeLocalEnPeriodo
+  readonly totalAmbosLocalesCentimos: number
   /** Boletas, facturas o notas de venta cuyo estado sigue en `indeterminado`. */
   readonly ventasSinResolver: number
   readonly porTipo: readonly PuestoPorTipo[]
@@ -94,10 +110,35 @@ function ordenar(mapa: Map<string, Acumulado>): [string, Acumulado][] {
 export function resumirPeriodo(
   filas: readonly FilaDeVenta[],
   periodo: string,
+  local?: Local,
+): ResumenDePeriodo {
+  const completo = calcularPeriodo(filas, periodo)
+  if (local === undefined) return completo
+  const deEseLocal = calcularPeriodo(
+    filas.filter((fila) => fila.local === local),
+    periodo,
+  )
+  return {
+    ...deEseLocal,
+    porLocal: completo.porLocal,
+    sinLocal: completo.sinLocal,
+    totalAmbosLocalesCentimos: completo.totalAmbosLocalesCentimos,
+  }
+}
+
+function calcularPeriodo(
+  filas: readonly FilaDeVenta[],
+  periodo: string,
 ): ResumenDePeriodo {
   let totalCentimos = 0
   let cantidad = 0
   let ventasSinResolver = 0
+  const locales: Record<Local | 'sinLocal', { total: number; cantidad: number }> =
+    {
+      lampa: { total: 0, cantidad: 0 },
+      paruro: { total: 0, cantidad: 0 },
+      sinLocal: { total: 0, cantidad: 0 },
+    }
   const porTipo = new Map<TipoDeVenta, Acumulado>(
     TIPOS_DE_VENTA.map((tipo) => [
       tipo,
@@ -113,6 +154,12 @@ export function resumirPeriodo(
     if (!sumaVenta(fila)) continue
     totalCentimos += fila.total
     cantidad += 1
+    const cubo =
+      fila.local === 'lampa' || fila.local === 'paruro'
+        ? locales[fila.local]
+        : locales.sinLocal
+    cubo.total += fila.total
+    cubo.cantidad += 1
     const tipo = porTipo.get(fila.tipoDocumento as TipoDeVenta)
     if (tipo !== undefined) {
       tipo.total += fila.total
@@ -135,6 +182,21 @@ export function resumirPeriodo(
     cantidad,
     ticketPromedioCentimos:
       cantidad === 0 ? 0 : Math.round(totalCentimos / cantidad),
+    porLocal: {
+      lampa: {
+        totalCentimos: locales.lampa.total,
+        cantidad: locales.lampa.cantidad,
+      },
+      paruro: {
+        totalCentimos: locales.paruro.total,
+        cantidad: locales.paruro.cantidad,
+      },
+    },
+    sinLocal: {
+      totalCentimos: locales.sinLocal.total,
+      cantidad: locales.sinLocal.cantidad,
+    },
+    totalAmbosLocalesCentimos: locales.lampa.total + locales.paruro.total,
     ventasSinResolver,
     porTipo: TIPOS_DE_VENTA.map((tipo) => {
       const puesto = porTipo.get(tipo)

@@ -12,6 +12,7 @@ import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
 import type { ClienteDelPedido } from '../pedido/almacen.ts'
 import { usarPedido } from '../pedido/almacen.ts'
 import { reservarNumeroCotizacionFn } from './cotizaciones.funciones.ts'
+import { origenParaNuevaCotizacion } from './origen.ts'
 
 export interface ResultadoDeGuardarCotizacion {
   readonly ok: boolean
@@ -120,6 +121,7 @@ export async function guardarCotizacion(datos: {
   }
 
   const referencia = doc(collection(obtenerBaseDeDatos(), 'cotizaciones'))
+  const origen = await origenParaNuevaCotizacion()
 
   try {
     await setDoc(referencia, {
@@ -133,6 +135,7 @@ export async function guardarCotizacion(datos: {
       creadoPor: datos.uid,
       creadoEn: serverTimestamp(),
       actualizadoEn: serverTimestamp(),
+      ...origen,
     })
   } catch (error) {
     console.error('[SuitPay] guardarCotizacion: fallo al escribir', error)

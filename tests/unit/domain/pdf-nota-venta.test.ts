@@ -35,6 +35,16 @@ describe('PDF de nota de venta', () => {
   it('lleva el título de nota de venta y el correlativo', () => {
     expect(texto).toContain('NOTA DE VENTA')
     expect(texto).toContain('0000000010')
+    expect(texto).not.toContain('NVL')
+    expect(texto).not.toContain('NVP')
+  })
+
+  it('antepone NVL al número cuando la nota es de Lampa', () => {
+    const conSerie = textoDe(
+      bytesDePdfDeNotaVenta({ ...fixture, serie: 'NVL' }),
+    )
+    expect(conSerie).toContain('NVL-0000000010')
+    expect(conSerie).not.toContain('NVP-')
   })
 
   it('no imprime aclaraciones de valor tributario', () => {

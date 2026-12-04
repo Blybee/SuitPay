@@ -3,6 +3,14 @@ import {
   serieEsValida,
 } from '../../domain/documentos/tipos.ts'
 import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
+import {
+  esLocal,
+  idDeSerieNotaVenta,
+  resolverLocalDeVendedor,
+  SERIE_NOTA_VENTA,
+} from '../../domain/locales/mapa.ts'
+import { localDeVendedor } from '../locales/de-vendedor.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { fallar } from '../errores.ts'
 import { esFaseDemo, PREFIJO_ID_DEMO } from '../fase-operacion.ts'
 import { bd, COLECCIONES } from '../firebase/admin.ts'
@@ -43,6 +51,8 @@ export interface SerieAdministrativa extends Serie {
   readonly id: string
   readonly serieIdEnProveedor: string | null
   readonly establecimientoId: string | null
+  /** Local del establecimiento. Nulo si el nombre no es Lampa ni Paruro. */
+  readonly local: Local | null
 }
 
 export interface AltaDeSerie {
@@ -81,6 +91,7 @@ function leerSerie(id: string, datos: Datos): SerieAdministrativa {
       typeof datos['establecimientoId'] === 'string'
         ? datos['establecimientoId']
         : null,
+    local: esLocal(datos['local']) ? datos['local'] : null,
   }
 }
 
@@ -143,7 +154,13 @@ export async function listarSeries(): Promise<readonly SerieAdministrativa[]> {
 export async function leerSerieDeVendedor(
   vendedorId: string,
   tipoDocumento: TipoDeDocumento,
+  rol?: string,
 ): Promise<SerieAdministrativa | null> {
+  if (tipoDocumento === 'nota_venta' && rol === 'vendedor') {
+    const resultado = await localDeVendedor(vendedorId, rol)
+    if (resultado.estado !== 'local') return null
+    return asegurarSerieNotaVenta(resultado.local)
+  }
   if (tipoDeSerieEsCompartida(tipoDocumento)) {
     await asegurarSerieCompartida(tipoDocumento)
   }
@@ -152,6 +169,41 @@ export async function leerSerieDeVendedor(
   if (!doc.exists) return null
   const datos: Datos = { ...doc.data() }
   return leerSerie(doc.id, datos)
+}
+
+/**
+ * Crea el contador NVL o NVP si no existe. No reinicia uno que ya cuenta
+ * y no toca las notas históricas del correlativo compartido.
+ */
+export async function asegurarSerieNotaVenta(
+  local: Local,
+): Promise<SerieAdministrativa> {
+  const id = idDeSerieNotaVenta(local)
+  const col = bd().collection(COLECCIONES.series)
+  const existente = await col.doc(id).get()
+  if (existente.exists) {
+    return leerSerie(id, { ...existente.data() })
+  }
+  const documento = {
+    serie: SERIE_NOTA_VENTA[local],
+    tipoDocumento: 'nota_venta' as const,
+    vendedorId: local,
+    numeroInicial: 1,
+    ultimoNumero: 0,
+    ultimoNumeroConfirmado: 0,
+    activa: true,
+    serieIdEnProveedor: null,
+    establecimientoId: null,
+    local,
+  }
+  try {
+    await col.doc(id).create(documento)
+  } catch (error) {
+    const otra = await col.doc(id).get()
+    if (otra.exists) return leerSerie(id, { ...otra.data() })
+    throw error
+  }
+  return leerSerie(id, documento)
 }
 
 /**
@@ -175,9 +227,13 @@ async function asegurarSerieCompartida(
   const instantanea = await col.where('tipoDocumento', '==', tipo).get()
   if (instantanea.empty) return
 
-  const candidatos = instantanea.docs.map((doc) =>
-    leerSerie(doc.id, { ...doc.data() }),
-  )
+  const deLocal = new Set<string>([
+    idDeSerieNotaVenta('lampa'),
+    idDeSerieNotaVenta('paruro'),
+  ])
+  const candidatos = instantanea.docs
+    .filter((doc) => !deLocal.has(doc.id))
+    .map((doc) => leerSerie(doc.id, { ...doc.data() }))
   const mejor =
     candidatos.find((cada) => cada.activa) ??
     candidatos.reduce((acc, cada) =>
@@ -195,6 +251,7 @@ async function asegurarSerieCompartida(
     activa: mejor.activa,
     serieIdEnProveedor: mejor.serieIdEnProveedor,
     establecimientoId: mejor.establecimientoId,
+    local: mejor.local,
   })
   if (mejor.id !== id) {
     await col.doc(mejor.id).set({ activa: false }, { merge: true })
@@ -268,6 +325,10 @@ export async function crearSerieAdministrativa(
   }
 
   const ultimo = alta.numeroInicial - 1
+  const establecimientoId = regulada ? alta.establecimientoId.trim() : null
+  const local = regulada
+    ? await localDeEstablecimiento(establecimientoId ?? '')
+    : null
   const documento: SerieAdministrativa = {
     id,
     serie: alta.serie.trim(),
@@ -278,7 +339,8 @@ export async function crearSerieAdministrativa(
     ultimoNumeroConfirmado: ultimo,
     activa: true,
     serieIdEnProveedor,
-    establecimientoId: regulada ? alta.establecimientoId.trim() : null,
+    establecimientoId,
+    local,
   }
 
   await bd()
@@ -294,6 +356,7 @@ export async function crearSerieAdministrativa(
       activa: true,
       serieIdEnProveedor,
       establecimientoId: documento.establecimientoId,
+      local: documento.local,
     })
 
   if (!compartida) {
@@ -350,6 +413,12 @@ async function reactivarSerie(
   }
 
   const serie = alta.serie.trim() || previa.serie
+  const establecimientoId = regulada
+    ? alta.establecimientoId.trim() || previa.establecimientoId
+    : null
+  const local = regulada
+    ? await localDeEstablecimiento(establecimientoId ?? '')
+    : previa.local
   await bd()
     .collection(COLECCIONES.series)
     .doc(previa.id)
@@ -358,9 +427,8 @@ async function reactivarSerie(
         activa: true,
         serie,
         serieIdEnProveedor,
-        establecimientoId: regulada
-          ? alta.establecimientoId.trim() || previa.establecimientoId
-          : null,
+        establecimientoId,
+        local,
       },
       { merge: true },
     )
@@ -370,9 +438,35 @@ async function reactivarSerie(
     activa: true,
     serie,
     serieIdEnProveedor,
-    establecimientoId: regulada
-      ? alta.establecimientoId.trim() || previa.establecimientoId
-      : null,
+    establecimientoId,
+    local,
+  }
+}
+
+async function localDeEstablecimiento(
+  establecimientoId: string,
+): Promise<Local | null> {
+  if (establecimientoId.trim() === '') return null
+  try {
+    const lista = await listarEstablecimientos()
+    const resultado = resolverLocalDeVendedor({
+      rol: 'vendedor',
+      series: [
+        {
+          tipoDocumento: 'boleta',
+          establecimientoId,
+          activa: true,
+        },
+      ],
+      establecimientos: lista.map((cada) => ({
+        id: cada.id,
+        nombre: cada.nombre,
+      })),
+    })
+    return resultado.estado === 'local' ? resultado.local : null
+  } catch (error) {
+    console.error('[SuitPay] no se pudo resolver el local de la serie', error)
+    return null
   }
 }
 

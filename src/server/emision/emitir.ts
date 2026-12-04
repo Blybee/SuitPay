@@ -8,6 +8,8 @@ import {
 import type { Centimos } from '../../domain/totales/calculo.ts'
 import { motivoDeRucParaFactura } from '../../domain/documentos/ruc-de-factura.ts'
 import { evaluarIdentificacionDelComprador } from '../../domain/documentos/umbral.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { REGLAS  } from '../../domain/documentos/tipos.ts'
 import type {TipoDeDocumento} from '../../domain/documentos/tipos.ts';
 import { fallar } from '../errores.ts'
@@ -24,7 +26,7 @@ import type {
   IntentoDeEmision,
   LineaDelComprobante,
 } from './almacen.ts'
-import { idDeSerie } from './almacen.ts'
+import { idDeSerieConfirmada } from './almacen.ts'
 import {
   estadoSegunFallo,
   estadoSegunProveedor,
@@ -149,6 +151,11 @@ export interface ContextoDeEmision {
   readonly inventario?: AlmacenDeInventario
   /** Inyectable para que las pruebas fijen el momento. */
   readonly ahora?: () => Date
+  /**
+   * Local del emisor. Solo la nota de venta lo usa para elegir NVL o NVP.
+   * Ausente: el correlativo compartido (historial y mostrador de pruebas).
+   */
+  readonly local?: Local | null
 }
 
 export async function emitirComprobante(
@@ -320,6 +327,7 @@ async function reclamarEnTransaccion(
           transaccion,
           contexto.vendedorId,
           peticion.tipoDocumento,
+          contexto.local,
         )
       : null
 
@@ -349,6 +357,7 @@ async function reclamarEnTransaccion(
       },
       medioPago: peticion.medioPago,
       vendedorId: contexto.vendedorId,
+      local: esLocal(contexto.local) ? contexto.local : null,
       emitidoEn: datos.momento,
       proveedor: null,
       cotizacionId: peticion.cotizacionId,
@@ -412,7 +421,11 @@ async function invocarProveedorYRegistrar(
     })
     if (comprobante.numero !== null) {
       await contexto.almacen.confirmarCorrelativo(
-        idDeSerie(contexto.vendedorId, comprobante.tipoDocumento),
+        idDeSerieConfirmada(
+          contexto.vendedorId,
+          comprobante.tipoDocumento,
+          comprobante.serie,
+        ),
         comprobante.numero,
       )
     }
@@ -518,7 +531,11 @@ async function invocarProveedorYRegistrar(
   // `aceptado`, todos los números en tránsito quedarían marcados como dudosos.
   if (ventaEstaCerrada(estado) && comprobante.serie !== '') {
     await contexto.almacen.confirmarCorrelativo(
-      idDeSerie(contexto.vendedorId, comprobante.tipoDocumento),
+      idDeSerieConfirmada(
+        contexto.vendedorId,
+        comprobante.tipoDocumento,
+        comprobante.serie,
+      ),
       emitido.numero,
     )
   }

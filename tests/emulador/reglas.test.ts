@@ -13,7 +13,7 @@ import {
   deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 /**
  * Pruebas de las reglas de seguridad contra el emulador.
@@ -299,6 +299,55 @@ describeConEmulador('cotizaciones', () => {
   it('un vendedor recupera la cotización de otro vendedor (FR-017)', async () => {
     await assertSucceeds(
       getDoc(doc(comoVendedor(), 'cotizaciones/cot-de-otro')),
+    )
+  })
+
+  it('un vendedor crea una cotización de Lampa y no puede cambiarle el local', async () => {
+    const referencia = doc(comoVendedor(), 'cotizaciones/con-local')
+    await assertSucceeds(
+      setDoc(referencia, {
+        numero: 44,
+        estado: 'pendiente',
+        canal: 'general',
+        cliente: null,
+        lineas: [],
+        total: 1000,
+        generacionPedido: 0,
+        creadoPor: 'vendedor-1',
+        creadoEn: serverTimestamp(),
+        actualizadoEn: serverTimestamp(),
+        local: 'lampa',
+        establecimientoId: 'est-lampa',
+      }),
+    )
+    await assertFails(updateDoc(referencia, { local: 'paruro' }))
+    await assertSucceeds(
+      updateDoc(referencia, {
+        total: 2000,
+        actualizadoEn: serverTimestamp(),
+      }),
+    )
+    const leida = await getDoc(referencia)
+    expect(leida.data()?.local).toBe('lampa')
+    expect(leida.data()?.establecimientoId).toBe('est-lampa')
+  })
+
+  it('rechaza un local que no es Lampa ni Paruro', async () => {
+    await assertFails(
+      setDoc(doc(comoVendedor(), 'cotizaciones/local-ajeno'), {
+        numero: 46,
+        estado: 'pendiente',
+        canal: 'general',
+        cliente: null,
+        lineas: [],
+        total: 1000,
+        generacionPedido: 0,
+        creadoPor: 'vendedor-1',
+        creadoEn: serverTimestamp(),
+        actualizadoEn: serverTimestamp(),
+        local: 'lima',
+        establecimientoId: 'est-lima',
+      }),
     )
   })
 

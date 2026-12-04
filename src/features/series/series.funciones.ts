@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import { TIPOS_CON_NUMERACION_ADMINISTRABLE } from '../../domain/documentos/tipos.ts'
+import type { ResultadoDeLocal } from '../../domain/locales/mapa.ts'
+import { localDeVendedor } from '../../server/locales/de-vendedor.ts'
 import { exigirIdentidad } from '../../server/auth/verificar.ts'
 import { ErrorDeSuitPay, esErrorDeSuitPay } from '../../server/errores.ts'
 import {
@@ -118,6 +120,57 @@ export const desactivarSerieFn = createServerFn({ method: 'POST' })
     }),
   )
 
+export interface RespuestaDeMiLocal {
+  readonly ok: boolean
+  readonly resultado?: ResultadoDeLocal
+  readonly error?: ReturnType<ErrorDeSuitPay['aRespuesta']>
+}
+
+/**
+ * Local del usuario que llama. Admin y jefe reciben `sin_emision`
+ * (la vista por defecto es Todas). Un vendedor con boleta y factura
+ * en establecimientos distintos recibe `conflicto` y ningún local.
+ */
+export const leerMiLocalFn = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<RespuestaDeMiLocal> => {
+    try {
+      const identidad = await exigirIdentidad(getRequestHeaders(), [
+        'vendedor',
+        'administrador',
+        'jefe',
+      ])
+      const preliminar = await localDeVendedor(identidad.uid, identidad.rol)
+      if (preliminar.estado !== 'desconocido') {
+        return { ok: true, resultado: preliminar }
+      }
+      try {
+        const lista = await listarEstablecimientos()
+        return {
+          ok: true,
+          resultado: await localDeVendedor(identidad.uid, identidad.rol, {
+            establecimientos: lista.map((cada) => ({
+              id: cada.id,
+              nombre: cada.nombre,
+            })),
+          }),
+        }
+      } catch (error) {
+        console.error('[SuitPay] establecimientos no disponibles', error)
+        return { ok: true, resultado: preliminar }
+      }
+    } catch (error) {
+      if (esErrorDeSuitPay(error)) {
+        return { ok: !1, error: error.aRespuesta() }
+      }
+      console.error('[SuitPay] fallo al leer el local', error)
+      return {
+        ok: !1,
+        error: new ErrorDeSuitPay('fallo_inesperado').aRespuesta(),
+      }
+    }
+  },
+)
+
 /** Serie del vendedor autenticado para la cabecera del mostrador. */
 export const leerMiSerieFn = createServerFn({ method: 'GET' })
   .validator(
@@ -136,6 +189,7 @@ export const leerMiSerieFn = createServerFn({ method: 'GET' })
         serie: await leerSerieDeVendedor(
           identidad.uid,
           data.tipoDocumento,
+          identidad.rol,
         ),
       }
     }),

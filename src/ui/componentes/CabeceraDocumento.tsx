@@ -129,6 +129,10 @@ function etiquetaDeOpcionTipo(
     return `Fact + Guía R · ${series.factura ?? 'sin asignar'}`
   }
   if (modo === 'nota_venta') {
+    const serie = series.notaVenta
+    if (serie === 'NVL' || serie === 'NVP') {
+      return `Nota de venta · ${serie}`
+    }
     return 'Nota de venta'
   }
   return 'Cotización'
