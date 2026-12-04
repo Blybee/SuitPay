@@ -44,7 +44,7 @@ describe('emisión de una cotización creada en el otro local', () => {
     })
 
     const resultado = await emitirComprobante(
-      { ...contexto, vendedorId: lampa },
+      { ...contexto, vendedorId: lampa, local: 'lampa' },
       peticion({
         tipoDocumento: 'boleta',
         cliente: CLIENTE_IDENTIFICADO,
@@ -56,6 +56,7 @@ describe('emisión de una cotización creada en el otro local', () => {
     expect(resultado.numero).toBe(8)
     const emitido = almacen.todosLosComprobantes()[0]
     expect(emitido?.vendedorId).toBe(lampa)
+    expect(emitido?.local).toBe('lampa')
     expect(emitido?.cotizacionId).toBe('cot-paruro')
 
     const serieLampa = await almacen.leerSerie(`${lampa}__boleta`)

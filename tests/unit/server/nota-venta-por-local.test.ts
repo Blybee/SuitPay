@@ -63,8 +63,14 @@ describe('nota de venta por local', () => {
     expect((await almacen.leerComprobante(lampa.comprobanteId))?.serie).toBe(
       'NVL',
     )
+    expect((await almacen.leerComprobante(lampa.comprobanteId))?.local).toBe(
+      'lampa',
+    )
     expect((await almacen.leerComprobante(paruro.comprobanteId))?.serie).toBe(
       'NVP',
+    )
+    expect((await almacen.leerComprobante(paruro.comprobanteId))?.local).toBe(
+      'paruro',
     )
   })
 })

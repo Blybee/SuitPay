@@ -16,6 +16,7 @@ import type {
   TransaccionDeEmision,
 } from './almacen.ts'
 import { SUBCOLECCION_DEUDAS_POR_DIA } from '../../domain/vecinos/deudas.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
 import type { EstadoDeComprobante } from '../../domain/documentos/tipos.ts'
 
 /**
@@ -88,6 +89,7 @@ function aComprobante(id: string, datos: DocumentData): Comprobante {
     condicionPago: datos['condicionPago'],
     medioPago: datos['medioPago'] ?? null,
     vendedorId: datos['vendedorId'],
+    local: esLocal(datos['local']) ? datos['local'] : null,
     emitidoEn: aFecha(datos['emitidoEn']),
     proveedor: datos['proveedor'] ?? null,
     cotizacionId: datos['cotizacionId'] ?? null,
@@ -138,6 +140,7 @@ function desdeComprobante(comprobante: Comprobante): DocumentData {
     condicionPago: comprobante.condicionPago,
     medioPago: comprobante.medioPago,
     vendedorId: comprobante.vendedorId,
+    local: esLocal(comprobante.local) ? comprobante.local : null,
     emitidoEn: Timestamp.fromDate(comprobante.emitidoEn),
     proveedor: comprobante.proveedor,
     cotizacionId: comprobante.cotizacionId,

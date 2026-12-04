@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Ban, ListRestart, Printer, Search, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
@@ -5,7 +6,10 @@ import {
   diaEnLima,
   estaDentroDeLaVentanaDeAnulacion,
 } from '../../domain/anulacion/ventana.ts'
-import { totalDeVentasParaCierre } from '../../domain/comprobantes/resumen.ts'
+import { cierrePorLocal } from '../../domain/comprobantes/cierre-por-local.ts'
+import type { TotalesDeUnLocal } from '../../domain/comprobantes/cierre-por-local.ts'
+import { ETIQUETA_DE_LOCAL, LOCALES } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { estadoEsAnulable, REGLAS } from '../../domain/documentos/tipos.ts'
 import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
 import { formatearImporte } from '../../domain/totales/calculo.ts'
@@ -26,6 +30,7 @@ import {
 } from '../../features/pedido/reutilizar-desde-comprobante.ts'
 import { etiquetaDeAsociacionGuia } from '../../features/guia/etiqueta.ts'
 import { GuardaSesion } from '../../features/sesion/GuardaSesion.tsx'
+import { leerMiLocalFn } from '../../features/series/series.funciones.ts'
 import type { ClienteEnIndice } from '../../infra/local/catalogo.ts'
 import { Modal } from '../../ui/componentes/Modal.tsx'
 import { MarcaDeEstado } from '../../ui/componentes/Sello.tsx'
@@ -59,6 +64,19 @@ function ListaDeComprobantes() {
   const indiceClientes = usarCatalogo((s) => s.clientes)
 
   const [modo, setModo] = useState<ModoLista>('inactivo')
+  const [filtroElegido, setFiltroElegido] = useState<Local | 'ambos' | null>(
+    null,
+  )
+  const miLocal = useQuery({
+    queryKey: ['sesion', 'mi-local'] as const,
+    queryFn: () => leerMiLocalFn(),
+    staleTime: 60_000,
+  })
+  const filtroLocal: Local | 'ambos' =
+    filtroElegido ??
+    (miLocal.data?.ok && miLocal.data.resultado?.estado === 'local'
+      ? miLocal.data.resultado.local
+      : 'ambos')
   const [fechaInicio, setFechaInicio] = useState(() => diaEnLima(new Date()))
   const [fechaFin, setFechaFin] = useState(() => diaEnLima(new Date()))
   const [cliente, setCliente] = useState<ClienteEnIndice | null>(null)
@@ -223,8 +241,39 @@ function ListaDeComprobantes() {
   }
 
   const ultimo = items[items.length - 1]
-  const totalCierre =
-    modo === 'hoy' ? totalDeVentasParaCierre(items) : null
+  const cierre = modo === 'hoy' ? cierrePorLocal(items) : null
+  const filasDeLaVista =
+    modo === 'hoy'
+      ? items.filter((cada) =>
+          filtroLocal === 'ambos'
+            ? cada.local === 'lampa' || cada.local === 'paruro'
+            : cada.local === filtroLocal,
+        )
+      : items
+  const filasSinLocal =
+    modo === 'hoy'
+      ? items.filter(
+          (cada) => cada.local !== 'lampa' && cada.local !== 'paruro',
+        )
+      : []
+  const entradas: Array<
+    | { readonly tipo: 'fila'; readonly comprobante: Comprobante }
+    | { readonly tipo: 'corte' }
+  > = [
+    ...filasDeLaVista.map((comprobante) => ({
+      tipo: 'fila' as const,
+      comprobante,
+    })),
+    ...(filasSinLocal.length > 0
+      ? [
+          { tipo: 'corte' as const },
+          ...filasSinLocal.map((comprobante) => ({
+            tipo: 'fila' as const,
+            comprobante,
+          })),
+        ]
+      : []),
+  ]
 
   return (
     <section className="flex min-h-full flex-col px-4 py-6 sm:px-8">
@@ -308,19 +357,72 @@ function ListaDeComprobantes() {
         </div>
       </div>
 
-      {modo === 'hoy' && totalCierre !== null ? (
-        <div className="mb-4 rounded-2xl border border-borde bg-papel px-4 py-3 shadow-sm">
-          <p className="text-etiqueta text-desvaida">
-            Resumen de ventas de hoy
-            {cliente ? ` · ${cliente.denominacion}` : ''}
-          </p>
-          <p className="font-mono text-cabecera font-bold tabular-nums text-tinta">
-            {formatearImporte(totalCierre)}
-          </p>
-          <p className="mt-1 text-etiqueta text-desvaida">
-            {items.length} comprobante{items.length === 1 ? '' : 's'} · los
-            anulados no suman al total
-          </p>
+      {cierre !== null ? (
+        <div className="mb-4 flex flex-col gap-3">
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Local del cierre"
+          >
+            {(
+              [
+                ...LOCALES.map((local) => ({
+                  id: local,
+                  etiqueta: ETIQUETA_DE_LOCAL[local],
+                })),
+                { id: 'ambos' as const, etiqueta: 'Ambos' },
+              ] as const
+            ).map((opcion) => {
+              const activo = filtroLocal === opcion.id
+              return (
+                <button
+                  key={opcion.id}
+                  type="button"
+                  aria-pressed={activo}
+                  data-cierre-local={opcion.id}
+                  className={[
+                    'rounded-full border px-4 py-2 text-cuerpo font-bold',
+                    'transition-colors duration-rapida ease-salida',
+                    'motion-reduce:transition-none',
+                    activo
+                      ? 'border-tinta bg-tinta text-papel'
+                      : 'border-borde bg-papel text-tinta hover:bg-mesa',
+                  ].join(' ')}
+                  onClick={() => setFiltroElegido(opcion.id)}
+                >
+                  {opcion.etiqueta}
+                </button>
+              )
+            })}
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {filtroLocal === 'ambos' ? (
+              <>
+                <TarjetaDeCierre titulo="Lampa" totales={cierre.lampa} />
+                <TarjetaDeCierre titulo="Paruro" totales={cierre.paruro} />
+              </>
+            ) : (
+              <TarjetaDeCierre
+                titulo={ETIQUETA_DE_LOCAL[filtroLocal]}
+                totales={cierre[filtroLocal]}
+              />
+            )}
+            <TarjetaDeCierre titulo="Sin local" totales={cierre.sinLocal} />
+          </div>
+          {filtroLocal === 'ambos' ? (
+            <p className="text-cuerpo text-tinta">
+              Total de ambos locales{' '}
+              <span className="font-mono font-bold tabular-nums">
+                {formatearImporte(cierre.totalAmbosCentimos)}
+              </span>
+              . El historial sin local no entra en esa suma.
+            </p>
+          ) : (
+            <p className="text-etiqueta text-desvaida">
+              Los anulados no suman. Sin local queda aparte.
+              {cliente ? ` · ${cliente.denominacion}` : ''}
+            </p>
+          )}
         </div>
       ) : null}
 
@@ -340,7 +442,22 @@ function ListaDeComprobantes() {
 
       {modo !== 'inactivo' ? (
         <ul className="flex flex-col gap-2">
-          {items.map((cada) => {
+          {entradas.map((entrada) => {
+            if (entrada.tipo === 'corte') {
+              return (
+                <li
+                  key="corte-sin-local"
+                  className="pt-2 text-cuerpo font-bold text-tinta"
+                >
+                  Sin local
+                  <p className="text-etiqueta font-normal text-desvaida">
+                    Comprobantes anteriores al desglose. No suman a Lampa ni a
+                    Paruro.
+                  </p>
+                </li>
+              )
+            }
+            const cada = entrada.comprobante
             const puedeReutilizar = cada.lineas.length > 0
             const ventana = estaDentroDeLaVentanaDeAnulacion(
               new Date(cada.emitidoEn),
@@ -701,6 +818,29 @@ function ModalBusquedaExacta({
         </div>
       ) : null}
     </Modal>
+  )
+}
+
+function TarjetaDeCierre({
+  titulo,
+  totales,
+}: {
+  readonly titulo: string
+  readonly totales: TotalesDeUnLocal
+}) {
+  return (
+    <div className="rounded-2xl border border-borde bg-papel px-4 py-3 shadow-sm">
+      <p className="text-etiqueta text-desvaida">{titulo}</p>
+      <p className="font-mono text-cabecera font-bold tabular-nums text-tinta">
+        {formatearImporte(totales.total)}
+      </p>
+      <p className="mt-1 text-etiqueta text-desvaida">
+        Boletas {formatearImporte(totales.boleta)} · Facturas{' '}
+        {formatearImporte(totales.factura)} · Notas{' '}
+        {formatearImporte(totales.notaVenta)} · {totales.cantidad}{' '}
+        {totales.cantidad === 1 ? 'comprobante' : 'comprobantes'}
+      </p>
+    </div>
   )
 }
 

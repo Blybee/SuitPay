@@ -120,14 +120,16 @@ interface ParametrosDelSistema {
 }
 
 /**
- * Nota de venta de un vendedor: el contador de su local.
- * Admin y jefe siguen en el correlativo compartido (mostrador de pruebas).
- * Un vendedor sin local resuelto no cae en ese compartido.
+ * Local que se guarda en el comprobante.
+ * Admin y jefe no tienen local. Un vendedor sin local resuelto emite
+ * boleta o factura igual, y el comprobante queda sin local.
+ * La nota de venta no cae en el correlativo compartido.
  */
-async function localDeNotaDeVenta(
+async function localDelEmisor(
   uid: string,
   rol: string,
-): Promise<Local | undefined> {
+  tipo: string,
+): Promise<Local | null | undefined> {
   if (rol !== 'vendedor') return undefined
   let resultado = await localDeVendedor(uid, rol)
   if (resultado.estado === 'desconocido') {
@@ -140,14 +142,17 @@ async function localDeNotaDeVenta(
         })),
       })
     } catch (error) {
-      console.error('[SuitPay] nota de venta sin catálogo de local', error)
+      console.error('[SuitPay] emisión sin catálogo de local', error)
     }
   }
-  if (resultado.estado !== 'local') {
-    fallar('serie_no_configurada', { tipoDocumento: 'nota_venta' })
+  if (tipo === 'nota_venta') {
+    if (resultado.estado !== 'local') {
+      fallar('serie_no_configurada', { tipoDocumento: 'nota_venta' })
+    }
+    await asegurarSerieNotaVenta(resultado.local)
+    return resultado.local
   }
-  await asegurarSerieNotaVenta(resultado.local)
-  return resultado.local
+  return resultado.estado === 'local' ? resultado.local : null
 }
 
 /**
@@ -205,10 +210,11 @@ export const emitir = createServerFn({ method: 'POST' })
 
     const parametros = await leerParametros()
     const precioCatalogoPorCodigo = await leerPreciosDeCatalogo()
-    const local =
-      data.tipoDocumento === 'nota_venta'
-        ? await localDeNotaDeVenta(identidad.uid, identidad.rol)
-        : undefined
+    const local = await localDelEmisor(
+      identidad.uid,
+      identidad.rol,
+      data.tipoDocumento,
+    )
 
     try {
       const comprobante = await emitirComprobante(

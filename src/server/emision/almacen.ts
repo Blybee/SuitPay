@@ -1,4 +1,5 @@
 import type { EstadoDeComprobante, TipoDeDocumento } from '../../domain/documentos/tipos.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import type { TrasladoDeGuia } from '../../domain/guia/tipos.ts'
 import type { ClaseDeFallo, RastroDelProveedor } from '../proveedor/interfaz.ts'
 
@@ -86,6 +87,12 @@ export interface Comprobante {
     readonly montoRecibido: number
   } | null
   readonly vendedorId: string
+  /**
+   * Local del emisor al momento de emitir. Nulo en el historial y cuando
+   * el emisor no tiene un local resuelto. No cambia la serie ni el payload
+   * que va al proveedor.
+   */
+  readonly local?: Local | null
   readonly emitidoEn: Date
   readonly proveedor: DatosDelProveedor | null
   readonly cotizacionId: string | null

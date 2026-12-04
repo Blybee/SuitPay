@@ -8,6 +8,7 @@ import {
 import type { Centimos } from '../../domain/totales/calculo.ts'
 import { motivoDeRucParaFactura } from '../../domain/documentos/ruc-de-factura.ts'
 import { evaluarIdentificacionDelComprador } from '../../domain/documentos/umbral.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
 import type { Local } from '../../domain/locales/mapa.ts'
 import { REGLAS  } from '../../domain/documentos/tipos.ts'
 import type {TipoDeDocumento} from '../../domain/documentos/tipos.ts';
@@ -356,6 +357,7 @@ async function reclamarEnTransaccion(
       },
       medioPago: peticion.medioPago,
       vendedorId: contexto.vendedorId,
+      local: esLocal(contexto.local) ? contexto.local : null,
       emitidoEn: datos.momento,
       proveedor: null,
       cotizacionId: peticion.cotizacionId,
