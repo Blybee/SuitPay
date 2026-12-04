@@ -129,6 +129,11 @@ export interface Cotizacion {
   readonly id: string
   /** Solo `pendiente` mientras el documento exista. Legacy puede traer otros. */
   readonly estado: 'pendiente' | 'convertida' | 'descartada'
+  /**
+   * Quien guardó la cotización. La emisión no lo usa para la serie:
+   * el correlativo es del vendedor que confirma.
+   */
+  readonly creadoPor?: string
   readonly canal?: 'general' | 'vecino'
   /** Contador de generación del pedido vivo. Ausente o 0 en documentos viejos. */
   readonly generacionPedido?: number

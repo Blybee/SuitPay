@@ -211,6 +211,8 @@ export class AlmacenFirestore implements AlmacenDeEmision {
           return {
             id: cotizacionId,
             estado: datos['estado'],
+            creadoPor:
+              typeof datos['creadoPor'] === 'string' ? datos['creadoPor'] : undefined,
             canal: datos['canal'] === 'vecino' ? 'vecino' : 'general',
             generacionPedido:
               typeof datos['generacionPedido'] === 'number'
