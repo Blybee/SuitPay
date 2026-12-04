@@ -81,6 +81,18 @@ export function vistaPorDefecto(resultado: ResultadoDeLocal): Local | 'todas' {
 }
 
 /**
+ * Filtro de la lista. «Todas» incluye las que aún no tienen local.
+ * Un local concreto no se las atribuye.
+ */
+export function filtrarPorLocal<T extends { readonly local?: Local | null }>(
+  lista: readonly T[],
+  filtro: Local | 'todas',
+): readonly T[] {
+  if (filtro === 'todas') return lista
+  return lista.filter((cada) => cada.local === filtro)
+}
+
+/**
  * Campos que se escriben una sola vez al crear la cotización.
  * Conflicto, admin o serie desconocida no producen un local inventado.
  */

@@ -971,6 +971,8 @@ function Mostrador() {
         generacionPedido: pedido.generacionPedido ?? 0,
         diaCivilLineas: null,
         totalDeudas: 0,
+        local: null,
+        establecimientoId: null,
       }
       usarPedido.getState().vaciar()
       limpiarContextoDeCotizacionEnCabecera()

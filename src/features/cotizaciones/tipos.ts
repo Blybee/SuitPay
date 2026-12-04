@@ -1,4 +1,5 @@
 import type { Centimos, LineaDePedido } from '../../domain/totales/calculo.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import type { ClienteDelPedido } from '../pedido/almacen.ts'
 
 /** Solo `pendiente` mientras el documento existe (FR-019). */
@@ -29,4 +30,10 @@ export interface Cotizacion {
   readonly diaCivilLineas: string | null
   /** Suma de deudas archivadas (céntimos). */
   readonly totalDeudas: number
+  /**
+   * Local del creador. Inmutable. Nulo en cotizaciones anteriores al
+   * desglose por local y en las de quien no emite.
+   */
+  readonly local: Local | null
+  readonly establecimientoId: string | null
 }

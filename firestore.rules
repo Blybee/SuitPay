@@ -169,11 +169,27 @@ service cloud.firestore {
                  'numero', 'estado', 'canal', 'aliasVecino', 'telefonoVecino',
                  'cliente', 'lineas', 'total', 'generacionPedido',
                  'diaCivilLineas', 'totalDeudas',
-                 'creadoPor', 'creadoEn', 'actualizadoEn'
+                 'creadoPor', 'creadoEn', 'actualizadoEn',
+                 'local', 'establecimientoId'
                ])
                && canalValido()
                && aliasCoherente()
-               && generacionInicial();
+               && generacionInicial()
+               && localDeCotizacionValido();
+      }
+
+      // Ausentes las dos, o las dos a la vez. El local no se inventa.
+      function localDeCotizacionValido() {
+        let datos = request.resource.data;
+        let tieneLocal = 'local' in datos;
+        let tieneEstablecimiento = 'establecimientoId' in datos;
+        return (!tieneLocal && !tieneEstablecimiento)
+               || (tieneLocal
+                   && tieneEstablecimiento
+                   && datos.local in ['lampa', 'paruro']
+                   && datos.establecimientoId is string
+                   && datos.establecimientoId.size() > 0
+                   && datos.establecimientoId.size() < 120);
       }
 
       // El cliente solo puede nacer en 0. Subirlo es el backend, en la
@@ -211,6 +227,8 @@ service cloud.firestore {
                     && sinCambiar('numero')
                     && sinCambiar('canal')
                     && sinCambiar('generacionPedido')
+                    && sinCambiar('local')
+                    && sinCambiar('establecimientoId')
                     && canalValido()
                     && aliasCoherente()
                     && camposMutablesCotizacion();

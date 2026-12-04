@@ -45,6 +45,8 @@ function cotizacionCon(
     generacionPedido: 0,
     diaCivilLineas: '2026-09-17',
     totalDeudas: 0,
+    local: null,
+    establecimientoId: null,
   }
 }
 

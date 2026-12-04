@@ -1,5 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import type { Firestore } from 'firebase-admin/firestore'
+import { camposDeOrigen } from '../../domain/locales/mapa.ts'
 import { calcularTotal } from '../../domain/totales/calculo.ts'
 import type { LineaDePedido } from '../../domain/totales/calculo.ts'
 import { crearCliente } from '../clientes/crear.ts'
@@ -8,6 +9,7 @@ import { AlmacenFirestore } from '../emision/almacen-firestore.ts'
 import { consultarEstadoEmision } from '../emision/consultar-estado.ts'
 import type { ResultadoDeConsultaDeEstado } from '../emision/consultar-estado.ts'
 import { COLECCIONES, DOCUMENTOS, bd } from '../firebase/admin.ts'
+import { localDeVendedor } from '../locales/de-vendedor.ts'
 import { proveedorActual } from '../proveedor/actual.ts'
 import type { ProveedorDeEmision } from '../proveedor/interfaz.ts'
 
@@ -32,6 +34,7 @@ export async function crearCotizacion(opciones: {
   readonly base?: Firestore
 }): Promise<CotizacionCreada> {
   const base = opciones.base ?? bd()
+  const origen = await origenDeLaCotizacion(base, opciones.uid)
   const referencia = base.collection(COLECCIONES.cotizaciones).doc(opciones.clave)
   const [coleccionContador, idContador] = DOCUMENTOS.contadorCotizaciones.split('/')
   const contador = base
@@ -72,6 +75,7 @@ export async function crearCotizacion(opciones: {
       creadoPor: opciones.uid,
       creadoEn: FieldValue.serverTimestamp(),
       actualizadoEn: FieldValue.serverTimestamp(),
+      ...(origen ?? {}),
     })
     return { id: opciones.clave, numero: siguiente, total, yaExistia: false }
   })
@@ -117,6 +121,25 @@ export function proveedorQueSoloConsulta(
     eliminarSerie: prohibido,
     consultarContribuyente: prohibido,
     consultarDocumento: (peticion) => interno.consultarDocumento(peticion),
+  }
+}
+
+async function origenDeLaCotizacion(
+  base: Firestore,
+  uid: string,
+): Promise<{ local: 'lampa' | 'paruro'; establecimientoId: string } | null> {
+  try {
+    const ficha = await base.collection(COLECCIONES.usuarios).doc(uid).get()
+    const rol = ficha.data()?.['rol']
+    const resultado = await localDeVendedor(
+      uid,
+      typeof rol === 'string' ? rol : '',
+      { base },
+    )
+    return camposDeOrigen(resultado)
+  } catch (error) {
+    console.error('[SuitPay] cotización MCP sin local', error)
+    return null
   }
 }
 

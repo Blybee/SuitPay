@@ -1,6 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileText, Loader2, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import {
+  ETIQUETA_DE_LOCAL,
+  LOCALES,
+  vistaPorDefecto,
+} from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { formatearImporte } from '../../domain/totales/calculo.ts'
 import { CLAVES_DE_CONSULTA } from '../../infra/consultas/cliente.ts'
 import { ZonaDeCarga, clasificarArchivo } from '../../ui/componentes/ZonaDeCarga.tsx'
@@ -32,6 +38,7 @@ import { buscarCoincidenciasDeCliente } from '../clientes/coincidencias.ts'
 import { leerClientePorDocumento } from '../clientes/existencia.ts'
 import type { ClienteExistente } from '../clientes/existencia.ts'
 import { actualizarClienteFn } from '../clientes/clientes.funciones.ts'
+import { leerMiLocalFn } from '../series/series.funciones.ts'
 
 /**
  * Lista y recuperación de cotizaciones (FR-017, FR-018, FR-019a).
@@ -71,6 +78,9 @@ export function PanelDeCotizaciones({
   )
   const [notas, setNotas] = useState<string[]>([])
   const [notaNueva, setNotaNueva] = useState('')
+  const [filtroElegido, setFiltroElegido] = useState<Local | 'todas' | null>(
+    null,
+  )
   const [enviandoCotizar, setEnviandoCotizar] = useState(false)
 
   const asistenciaCaida = usarDegradacion((s) =>
@@ -78,9 +88,24 @@ export function PanelDeCotizaciones({
   )
   const propuestasPdf = usarPropuestasPdf((s) => s.propuestas)
 
+  const miLocal = useQuery({
+    queryKey: ['sesion', 'mi-local'] as const,
+    queryFn: () => leerMiLocalFn(),
+    staleTime: 60_000,
+  })
+  const filtro: Local | 'todas' =
+    filtroElegido ??
+    (miLocal.data?.ok && miLocal.data.resultado !== undefined
+      ? vistaPorDefecto(miLocal.data.resultado)
+      : 'todas')
+  const esperarLocal = filtroElegido === null && miLocal.isPending
+  const conflictoDeLocal =
+    miLocal.data?.ok === true && miLocal.data.resultado?.estado === 'conflicto'
+
   const pendientes = useQuery({
-    queryKey: CLAVES_DE_CONSULTA.cotizacionesPendientes,
-    queryFn: () => listarCotizacionesPendientes('general'),
+    queryKey: [...CLAVES_DE_CONSULTA.cotizacionesPendientes, filtro],
+    queryFn: () => listarCotizacionesPendientes('general', 40, filtro),
+    enabled: !esperarLocal,
     staleTime: 30_000,
   })
   const pendientesFiltrados = filtrarPendientes(
@@ -504,6 +529,49 @@ export function PanelDeCotizaciones({
         <IndicadorDeCarga mensaje="Cargando cotizaciones…" />
       ) : null}
 
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-label="Local de las cotizaciones"
+      >
+        {(
+          [
+            ...LOCALES.map((local) => ({
+              id: local,
+              etiqueta: ETIQUETA_DE_LOCAL[local],
+            })),
+            { id: 'todas' as const, etiqueta: 'Todas' },
+          ] as const
+        ).map((opcion) => {
+          const activo = filtro === opcion.id
+          return (
+            <button
+              key={opcion.id}
+              type="button"
+              aria-pressed={activo}
+              data-filtro-local={opcion.id}
+              className={[
+                'rounded-full border px-4 py-2 text-cuerpo font-bold',
+                'transition-colors duration-rapida ease-salida',
+                'motion-reduce:transition-none',
+                activo
+                  ? 'border-tinta bg-tinta text-papel'
+                  : 'border-borde bg-papel text-tinta hover:bg-mesa',
+              ].join(' ')}
+              onClick={() => setFiltroElegido(opcion.id)}
+            >
+              {opcion.etiqueta}
+            </button>
+          )
+        })}
+      </div>
+      {conflictoDeLocal ? (
+        <p className="text-cuerpo text-aviso" role="status">
+          Tu boleta y tu factura están en establecimientos distintos. No se
+          asigna un local; el filtro queda en Todas.
+        </p>
+      ) : null}
+
       <section>
         <div
           className="hidden md:grid transition-[grid-template-rows] duration-media ease-salida motion-reduce:transition-none"
@@ -618,6 +686,11 @@ export function PanelDeCotizaciones({
                     <span className="flex min-w-0 items-start gap-3 md:items-center">
                       <span className="shrink-0 font-mono font-bold text-tinta">
                         #{cada.numero}
+                      </span>
+                      <span className="shrink-0 text-cuerpo text-desvaida">
+                        {cada.local === null
+                          ? 'Sin local'
+                          : ETIQUETA_DE_LOCAL[cada.local]}
                       </span>
                       <span className="min-w-0 text-cuerpo text-desvaida">
                         <span className="block truncate md:inline">

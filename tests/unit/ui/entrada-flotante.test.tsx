@@ -462,6 +462,8 @@ describe('Entrada — cotizaciones encima de comandos', () => {
       generacionPedido: 0,
       diaCivilLineas: null,
       totalDeudas: 0,
+      local: null,
+      establecimientoId: null,
     }
 
     render(

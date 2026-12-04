@@ -7,6 +7,8 @@ import {
   where,
   type Timestamp,
 } from 'firebase/firestore'
+import { esLocal } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
 import type {
   CanalDeCotizacion,
@@ -96,6 +98,11 @@ function mapearCotizacion(
         : null,
     totalDeudas:
       typeof datos['totalDeudas'] === 'number' ? datos['totalDeudas'] : 0,
+    local: esLocal(datos['local']) ? datos['local'] : null,
+    establecimientoId:
+      typeof datos['establecimientoId'] === 'string'
+        ? datos['establecimientoId']
+        : null,
   }
 }
 
@@ -110,14 +117,27 @@ function mapearCotizacion(
 export async function listarCotizacionesPendientes(
   canal: CanalDeCotizacion = 'general',
   tope = 40,
+  local: Local | 'todas' = 'todas',
 ): Promise<readonly Cotizacion[]> {
   // Pedimos de más para no quedarnos cortos tras filtrar vecinos/general.
-  const consulta = query(
-    collection(obtenerBaseDeDatos(), 'cotizaciones'),
-    where('estado', '==', 'pendiente'),
-    orderBy('creadoEn', 'desc'),
-    limit(Math.max(tope * 3, 60)),
-  )
+  // Un local concreto usa el índice estado + local + creadoEn: una página
+  // del otro local no esconde las de este.
+  const base = collection(obtenerBaseDeDatos(), 'cotizaciones')
+  const consulta =
+    local === 'todas'
+      ? query(
+          base,
+          where('estado', '==', 'pendiente'),
+          orderBy('creadoEn', 'desc'),
+          limit(Math.max(tope * 3, 60)),
+        )
+      : query(
+          base,
+          where('estado', '==', 'pendiente'),
+          where('local', '==', local),
+          orderBy('creadoEn', 'desc'),
+          limit(Math.max(tope * 3, 60)),
+        )
   const instantanea = await getDocs(consulta)
   return instantanea.docs
     .map((cada) => mapearCotizacion(cada.id, cada.data()))
