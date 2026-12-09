@@ -10,14 +10,14 @@ import {
 } from '../tests/e2e/ayudas-sesion.ts'
 
 /**
- * Kit de capturas de la ronda 2. No corre en CI: vive fuera de tests/e2e.
+ * Kit de capturas de la ronda 3. No corre en CI: vive fuera de tests/e2e.
  * CAPTURAR_SIRE_UI=1 npx playwright test --config playwright.capturas.config.ts --project=escritorio --workers=1
  *
  * Los TXT llevan la marca «DATOS DE EJEMPLO». No son propuestas reales.
  * «Pedir a SUNAT» se aborta en el navegador: no sale ninguna petición.
  */
 
-const CARPETA = '/cursor/stores/self/sire-ui-review-r2'
+const CARPETA = '/cursor/stores/self/sire-ui-review-r3'
 const ANCHOS = [
   { ancho: 1280, alto: 720 },
   { ancho: 1366, alto: 768 },
@@ -43,7 +43,8 @@ test('captura el panel SIRE en los anchos de tienda', async ({
 }) => {
   test.setTimeout(12 * 60 * 1000)
   mkdirSync(CARPETA, { recursive: true })
-  writeFileSync(`${CARPETA}/LEEME.md`, LEEME)
+  const alturas: Record<string, number> = {}
+  writeFileSync(`${CARPETA}/LEEME.md`, leeme(alturas))
   const freno = instalarFreno(page)
   await sembrarTicketPendiente()
 
@@ -102,8 +103,12 @@ test('captura el panel SIRE en los anchos de tienda', async ({
     await page.getByLabel('Client id').fill('corto')
     await page.getByLabel('Client secret').fill('corto')
     await page.getByRole('button', { name: 'Guardar' }).click()
-    await expect(page.getByRole('alert')).toContainText('al menos 8 caracteres')
-    await expect(page.getByText('al menos 8 caracteres').first()).toBeVisible()
+    await expect(
+      page.getByText('El client ID tiene que tener al menos 8 caracteres.'),
+    ).toBeVisible()
+    await expect(
+      page.getByText('El client secret tiene que tener al menos 8 caracteres.'),
+    ).toBeVisible()
     await disparar(page, vista.ancho, 'credenciales-validacion')
     await disparar(page, vista.ancho, 'credenciales-toast-error')
   }
@@ -174,6 +179,7 @@ test('captura el panel SIRE en los anchos de tienda', async ({
     await expect(
       page.getByText('28 comprobantes', { exact: true }),
     ).toBeVisible()
+    alturas[`ventas-${vista.ancho}`] = await altoCabecera(page)
     await disparar(page, vista.ancho, 'ventas-con-datos')
 
     const retener = freno('pedirRvieFn')
@@ -203,13 +209,16 @@ test('captura el panel SIRE en los anchos de tienda', async ({
     await page.getByRole('tab', { name: 'Diferencias del cruce' }).click()
     await page.getByLabel('Tipo de aviso').selectOption('todos')
     await page.getByLabel('Buscar').fill('')
-    await expect(page.getByText('IGV', { exact: true }).first()).toBeVisible() // pragma: allowlist secret
+    await expect(page.locator(':text-is("IGV"):visible').first()).toBeVisible()
     await expect(
-      page.getByText('está en SUNAT y no en SuitPay.').first(),
+      page
+        .getByText('está en SUNAT y no en SuitPay.')
+        .filter({ visible: true }) // pragma: allowlist secret
+        .first(),
     ).toBeVisible()
     await disparar(page, vista.ancho, 'avisos-con-datos')
     await page.getByLabel('Tipo de aviso').selectOption('monto')
-    await expect(page.getByText('IGV', { exact: true }).first()).toBeVisible() // pragma: allowlist secret
+    await expect(page.locator(':text-is("IGV"):visible').first()).toBeVisible()
     await expect(page.getByText('está en SUNAT y no en SuitPay.')).toHaveCount(
       0,
     )
@@ -234,6 +243,7 @@ test('captura el panel SIRE en los anchos de tienda', async ({
     await expect(
       page.locator('p', { hasText: /^6 comprobantes/ }),
     ).toBeVisible()
+    alturas[`compras-${vista.ancho}`] = await altoCabecera(page)
     await disparar(page, vista.ancho, 'compras-con-datos')
 
     await subir(page, comprasRechazadas)
@@ -277,7 +287,27 @@ test('captura el panel SIRE en los anchos de tienda', async ({
     await disparar(paginaJefe, vista.ancho, 'menu-no-admin')
   }
   await jefe.close()
+  writeFileSync(`${CARPETA}/LEEME.md`, leeme(alturas))
 })
+
+async function altoCabecera(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main')
+    if (!(main instanceof HTMLElement)) return 0
+    const origen = main.getBoundingClientRect().top
+    const visible = (el: Element) => el.getClientRects().length > 0
+    const listas = [
+      ...main.querySelectorAll('[aria-label="Comprobantes de la propuesta"]'),
+    ]
+    const lista = listas.find(visible)
+    if (!(lista instanceof HTMLElement)) return 0
+    const celda = [...lista.querySelectorAll('[role="cell"]')].find(visible)
+    const item = [...lista.querySelectorAll('li')].find(visible)
+    const fila = celda ?? item
+    if (!(fila instanceof HTMLElement)) return 0
+    return Math.round(fila.getBoundingClientRect().top - origen)
+  })
+}
 
 async function disparar(
   page: Page,
@@ -285,6 +315,20 @@ async function disparar(
   nombre: string,
 ): Promise<void> {
   await page.waitForTimeout(600)
+  const desborde = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }))
+  expect(
+    desborde.scroll,
+    `${nombre}-${ancho} desborda: scrollWidth ${desborde.scroll} > innerWidth ${desborde.inner}`,
+  ).toBeLessThanOrEqual(desborde.inner)
+  const opacidad = await page.evaluate(() => {
+    const fila = document.querySelector('.fila-entrada')
+    if (!(fila instanceof HTMLElement)) return '1'
+    return getComputedStyle(fila).opacity
+  })
+  expect(opacidad, `${nombre}-${ancho} todavía entra`).toBe('1')
   await page.evaluate(() => {
     const main = document.querySelector('main')
     const cadena: { el: HTMLElement; ancho: number }[] = []
@@ -324,6 +368,7 @@ async function disparar(
   await page.screenshot({
     path: `${CARPETA}/${nombre}-${ancho}.png`,
     fullPage: true, // pragma: allowlist secret
+    animations: 'disabled',
   })
 }
 
@@ -678,38 +723,39 @@ async function sembrarMesLargo(): Promise<void> {
   }
 }
 
-const LEEME = `# SIRE · capturas ronda 2
+function leeme(alturas: Record<string, number>): string {
+  const linea = (clave: string) =>
+    alturas[clave] === undefined ? 'sin medir' : `${alturas[clave]} px`
+  return `# SIRE · capturas ronda 3
 
 Datos de ejemplo. Ninguna captura llama a SUNAT: «Pedir a SUNAT» se aborta en el navegador.
-Cada archivo es \`<estado>-<ancho>.png\`, página completa (el scroll de \`main\` se abre antes de disparar), con 600 ms de espera.
+Cada archivo es \`<estado>-<ancho>.png\`. Página completa, animaciones en el estado final (\`animations: 'disabled'\`) y 600 ms de espera. Antes de abrir el scroll se comprueba \`scrollWidth <= innerWidth\`.
 El diálogo de reemplazo también está en \`credenciales-confirmar-dialogo-<ancho>.png\` porque la página completa aplana el \`<dialog>\` nativo.
+
+Alto de cabecera (borde superior de \`main\` hasta la primera fila). Antes, medido por Nova en la ronda 2: Ventas 1280 ≈ 297 px, Compras 1280 ≈ 350 px.
+
+| Libro | 1280 | 1366 | 1440 | 768 | 390 |
+| --- | --- | --- | --- | --- | --- |
+| Ventas | ${linea('ventas-1280')} | ${linea('ventas-1366')} | ${linea('ventas-1440')} | ${linea('ventas-768')} | ${linea('ventas-390')} |
+| Compras | ${linea('compras-1280')} | ${linea('compras-1366')} | ${linea('compras-1440')} | ${linea('compras-768')} | ${linea('compras-390')} |
 
 | Punto | Qué cambió | Archivo | Captura |
 | --- | --- | --- | --- |
-| B1 | El comprobante es la primera columna y filtra la búsqueda | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-1280.png\` |
-| B2 | Las diferencias cargan con el libro, chip a la derecha, contador filtro y resumen fijo | \`src/features/sire/panel.tsx\`, \`src/domain/sire/cruce.ts\` | \`ventas-diferencias-1280.png\`, \`ventas-filtro-1280.png\` |
-| B3 | Por debajo de \`lg\` la lista es una grilla de dos líneas: el nombre va con \`truncate\` y \`title\`. La tabla entra en \`lg\`, cuando cabe al lado de la barra | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-390.png\`, \`ventas-con-datos-768.png\`, \`ventas-con-datos-1280.png\` |
-| B4 | Anillo \`focus-visible\` en pestañas y en «Subir propuesta» | \`src/features/sire/panel.tsx\` | \`ventas-vacio-1280.png\` |
-| I1 | Fila 1 pestañas. Fila 2 periodo, tipo y buscador. Acciones a la derecha | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\`, \`ventas-con-datos-768.png\` |
-| I2 | «Agregar proveedor» es secundario y abre un modal | \`src/features/sire/panel.tsx\` | \`compras-con-datos-1280.png\` |
-| I3 | Columnas Comprobante, tipo, SUNAT, SuitPay y diferencia. Compras agrupadas | \`src/domain/sire/cruce.ts\`, \`src/features/sire/panel.tsx\` | \`avisos-con-datos-1280.png\`, \`avisos-filtros-1280.png\` |
-| I4 | La línea de estado no mueve la lista. Esqueleto mientras carga | \`src/features/sire/panel.tsx\` | \`ventas-cargando-1280.png\`, \`compras-importando-1280.png\` |
-| I5 | Banda de error con Reintentar. El mensaje de credenciales dice dónde reemplazarlas | \`src/features/sire/panel.tsx\`, \`src/server/errores.ts\` | \`ventas-error-sunat-1280.png\` |
-| I6 | Chip «Configurada · actualizada el …» en hora de Lima. Si no se puede leer, el formulario queda bloqueado | \`src/features/sire/panel.tsx\` | \`credenciales-configurada-1280.png\`, \`credenciales-error-lectura-1280.png\` |
-| I7 | Etiquetas visibles y error por campo | \`src/features/sire/panel.tsx\` | \`credenciales-validacion-1280.png\` |
-| I8 | Una línea de ayuda. El resto está en \`docs/SIRE.md\` | \`src/features/sire/panel.tsx\`, \`docs/SIRE.md\` | \`credenciales-sin-configurar-1280.png\` |
-| I9 | Pestañas con panel, \`aria-controls\` y flechas. Estilo del mostrador | \`src/features/sire/panel.tsx\` | \`ventas-vacio-1280.png\` |
-| I10 | Lista con cabecera e importes con miles | \`src/domain/sire/montos.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\` |
-| I11 | «Mostrando 80 de 90» y «Ver más» | \`src/features/sire/panel.tsx\` | \`ventas-muchos-1280.png\` |
-| I12 | Ticket pendiente, Consultar como acción principal | \`src/features/sire/panel.tsx\` | \`ventas-ticket-1280.png\` |
-| M1 | Con el periodo vacío las acciones no se pueden pulsar | \`src/features/sire/panel.tsx\` | \`ventas-vacio-1280.png\` |
-| M2 | \`Boton\` compacto y «Subir propuesta» como botón secundario | \`src/ui/componentes/primitivas.tsx\` | \`ventas-con-datos-1280.png\` |
-| M3 | Textos de diferencias, exportar deshabilitado sin filas, limpiar filtros | \`src/features/sire/panel.tsx\` | \`avisos-sin-resultados-1280.png\`, \`ventas-vacio-1280.png\` |
-| M4 | La búsqueda no recorre los nombres de los campos | \`src/features/sire/busqueda.ts\` | \`avisos-sin-resultados-1280.png\` |
-| M5 | El modal dice la fecha que se reemplaza | \`src/features/sire/panel.tsx\` | \`credenciales-confirmar-dialogo-1280.png\` |
-| M6 | No se tocó. El check verde de Sileo y el azul del mes son del sistema | \`src/routes/__root.tsx\` | \`credenciales-toast-exito-1280.png\` |
-| M7 | Solo el relleno \`px-6 py-4\`. La tarjeta del hub y el título «Éxito» se dejan | \`src/features/sire/panel.tsx\` | \`ventas-vacio-1280.png\` |
-| M8 | El spec salió de \`tests/e2e\`. El script queda en \`scripts/capturar-sire-ui.spec.ts\` | \`scripts/capturar-sire-ui.spec.ts\` | esta carpeta |
+| N1 | Bajo \`lg\`, Diferencias es una tarjeta de dos líneas: comprobante y chip arriba; SUNAT, SuitPay y Dif. abajo, cada cifra con etiqueta \`text-xs\` | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-768.png\`, \`avisos-con-datos-390.png\` |
+| N2 | Cabecera y filas comparten una plantilla con subgrid. Estado queda en 11rem: en 9.5rem el chip «Falta en SuitPay» se montaba sobre el total | \`src/features/sire/panel.tsx\` | \`ventas-filtro-1280.png\`, \`ventas-con-datos-1280.png\`, \`compras-con-datos-1366.png\` |
+| N3 | Una línea «Último cruce …», el filtro a la derecha. Sin «Ver diferencias» ni el conteo repetido. El botón visible dice «Proveedor» | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\`, \`compras-con-datos-1280.png\` |
+| N4 | El contador cuenta filas con chip, y «y N que faltan en SUNAT» abre Diferencias | \`src/features/sire/resumen.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-diferencias-1280.png\`, \`ventas-filtro-1280.png\` |
+| N5 | Periodo no se muestra en Credenciales | \`src/features/sire/panel.tsx\` | \`credenciales-sin-configurar-1280.png\`, \`credenciales-configurada-390.png\` |
+| N6 | Si la lectura falla queda solo la banda. El borde del campo con error es \`border-aviso\`, sin el gris debajo. El error de validación no se repite en un alert | \`src/features/sire/errores-ui.ts\`, \`src/features/sire/panel.tsx\` | \`credenciales-error-lectura-1280.png\`, \`credenciales-validacion-1280.png\` |
+| N7 | \`accion !== null\` cuenta como carga: esqueleto, sin el vacío, filas atenuadas | \`src/features/sire/panel.tsx\` | \`ventas-cargando-1280.png\`, \`compras-importando-1280.png\` |
+| N8 | «1 comprobante». «a. m.» con espacio de no separación y sin punto doble | \`src/features/sire/resumen.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-ticket-1280.png\`, \`credenciales-confirmar-dialogo-1280.png\` |
+| N9 | El hub dice «diferencias», igual que la pestaña | \`src/routes/administracion/index.tsx\` | \`menu-admin-1280.png\` |
+| N10 | El error de credenciales lleva a Credenciales como acción principal. El párrafo largo queda en \`details\`. La banda genérica es la captura; el párrafo corto y el detalle los afirma el test de dominio, porque el kit no dispara \`secreto_sol_no_provisionado\` | \`src/features/sire/errores-ui.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-error-sunat-1280.png\` |
+| N11 | La tabla usa \`rowgroup\` entre la tabla y las filas. El nombre de la lista estrecha está en el \`ul\`, que ya es una lista | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\`, \`ventas-con-datos-390.png\` |
+| N12 | \`accept\` vuelve a incluir \`.zip\`. El ZIP se abre en el servidor con \`textoDeZip\`, el mismo que usa la descarga. El lector de campos del TXT no cambió | \`src/features/sire/panel.tsx\`, \`src/server/sire/zip.ts\`, \`src/features/sire/sire.funciones.ts\` | \`ventas-vacio-1280.png\` |
+| N13 | A 390, «Libro» y «Tipo» van en la misma línea que su selector | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-390.png\` |
 
+M6, el título «Éxito» y el Campo compacto siguen diferidos, como aceptó Nova.
 Anchos: 1280, 1366, 1440, 768 y 390.
 `
+}

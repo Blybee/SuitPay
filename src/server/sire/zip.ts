@@ -81,6 +81,24 @@ export function zipDeTexto(nombre: string, texto: string): Uint8Array {
   return buffer
 }
 
+/**
+ * La subida manual manda el TXT plano o el ZIP de SUNAT en base64.
+ * El lector de campos no cambia: el ZIP se abre y el TXT sigue igual.
+ */
+export function textoDeArchivoSubido(entrada: {
+  texto?: string
+  zipBase64?: string
+}): string {
+  if (entrada.zipBase64 !== undefined && entrada.zipBase64 !== '') {
+    const binario = Uint8Array.from(atob(entrada.zipBase64), (caracter) =>
+      caracter.charCodeAt(0),
+    )
+    return textoDeZip(binario)
+  }
+  if (entrada.texto !== undefined && entrada.texto !== '') return entrada.texto
+  throw new Error('El archivo no trae una propuesta.')
+}
+
 export function textoDeZip(bytes: Uint8Array): string {
   let offset = 0
   const partes: string[] = []

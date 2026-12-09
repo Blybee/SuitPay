@@ -5,7 +5,12 @@ import type { AvisoDeCruce } from '../../domain/sire/cruce.ts'
 import type { FilaRce } from '../../domain/sire/rce.ts'
 import type { FilaRvie } from '../../domain/sire/rvie.ts'
 import { exigirIdentidad } from '../../server/auth/verificar.ts'
-import { ErrorDeSuitPay, esErrorDeSuitPay } from '../../server/errores.ts'
+import {
+  ErrorDeSuitPay,
+  esErrorDeSuitPay,
+  fallar,
+} from '../../server/errores.ts'
+import { textoDeArchivoSubido } from '../../server/sire/zip.ts'
 import {
   avisosDelPeriodo,
   exportarRvie,
@@ -36,10 +41,27 @@ const credenciales = z.object({
   clientSecret: z.string().min(8).max(120),
 })
 
-const archivo = z.object({
-  periodo,
-  texto: z.string().min(1).max(1_500_000),
-})
+const archivo = z
+  .object({
+    periodo,
+    texto: z.string().max(1_500_000).optional(),
+    zipBase64: z.string().max(2_100_000).optional(),
+  })
+  .refine(
+    (dato) =>
+      (dato.texto !== undefined && dato.texto.length > 0) ||
+      (dato.zipBase64 !== undefined && dato.zipBase64.length > 0),
+    { message: 'falta el archivo' },
+  )
+
+function textoDelEnvio(data: { texto?: string; zipBase64?: string }): string {
+  try {
+    return textoDeArchivoSubido(data)
+  } catch (error) {
+    if (esErrorDeSuitPay(error)) throw error
+    fallar('propuesta_no_interpretable')
+  }
+}
 
 interface Respuesta<T> {
   readonly ok: boolean
@@ -98,7 +120,11 @@ export const importarRvieFn = createServerFn({ method: 'POST' })
       const autorId = await admin()
       return {
         ok: true,
-        valor: await importarRvieDesdeTexto({ ...data, autorId }),
+        valor: await importarRvieDesdeTexto({
+          periodo: data.periodo,
+          texto: textoDelEnvio(data),
+          autorId,
+        }),
       }
     } catch (error) {
       return responder(error)
@@ -112,7 +138,11 @@ export const importarRceFn = createServerFn({ method: 'POST' })
       const autorId = await admin()
       return {
         ok: true,
-        valor: await importarRceDesdeTexto({ ...data, autorId }),
+        valor: await importarRceDesdeTexto({
+          periodo: data.periodo,
+          texto: textoDelEnvio(data),
+          autorId,
+        }),
       }
     } catch (error) {
       return responder(error)

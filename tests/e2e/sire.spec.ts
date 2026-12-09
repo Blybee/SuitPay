@@ -122,13 +122,25 @@ test('un cruce con diferencias muestra los avisos', async ({ page }) => {
   await expect(page.getByText(/0 de \d+ comprobantes/)).toBeVisible()
   await page.getByLabel('Buscar').fill('')
   await page.getByRole('tab', { name: 'Diferencias del cruce' }).click()
-  await expect(page.getByRole('button', { name: 'F001-15' }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'B001-9' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'B001-3' })).toBeVisible()
-  await expect(page.getByText('IGV', { exact: true }).first()).toBeVisible() // pragma: allowlist secret
-  await expect(page.getByText(/S\/\s*19\.00/).first()).toBeVisible()
-  await expect(page.getByText(/S\/\s*18\.00/).first()).toBeVisible()
-  await page.getByRole('button', { name: 'F001-15' }).first().click()
+  await expect(
+    page.locator('button:text-is("F001-15"):visible').first(),
+  ).toBeVisible()
+  await expect(page.locator('button:text-is("B001-9"):visible')).toBeVisible()
+  await expect(page.locator('button:text-is("B001-3"):visible')).toBeVisible()
+  await expect(page.locator(':text-is("IGV"):visible').first()).toBeVisible()
+  await expect(
+    page
+      .getByText(/S\/\s*19\.00/)
+      .filter({ visible: true }) // pragma: allowlist secret
+      .first(),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByText(/S\/\s*18\.00/)
+      .filter({ visible: true }) // pragma: allowlist secret
+      .first(),
+  ).toBeVisible()
+  await page.locator('button:text-is("F001-15"):visible').first().click()
   await expect(page.getByLabel('Buscar')).toHaveValue('F001-15')
   await expect(page.getByRole('button', { name: 'B001-9' })).toHaveCount(0)
   await page.screenshot({

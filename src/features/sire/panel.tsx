@@ -10,6 +10,14 @@ import { Boton } from '../../ui/componentes/primitivas.tsx'
 import { EstadoVacio } from '../../ui/componentes/EstadoVacio.tsx'
 import { Modal } from '../../ui/componentes/Modal.tsx'
 import { claveComprobante, coincideBusqueda } from './busqueda.ts'
+import { clasesDeControl, presentacionDeError } from './errores-ui.ts'
+import {
+  contarDiferencias,
+  fechaLima,
+  fraseComprobantes,
+  fraseConDiferencias,
+  fraseFaltanEnSunat,
+} from './resumen.ts'
 import {
   avisosSireFn,
   consultarTicketSireFn,
@@ -113,8 +121,7 @@ interface ErroresDeCredencial {
   clientSecret?: string
 }
 
-const control =
-  'h-9 rounded-full border border-borde bg-papel px-3 text-sm text-tinta transition-[border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10'
+const COLUMNAS_LIBRO = 'grid-cols-[7rem_minmax(0,1fr)_6.5rem_7rem_11rem]'
 
 function periodoActual(): string {
   const partes = new Intl.DateTimeFormat('en-CA', {
@@ -127,15 +134,14 @@ function periodoActual(): string {
   return `${anio}-${mes}`
 }
 
-function fechaLima(iso: string | null): string {
-  if (iso === null || iso === '') return ''
-  const fecha = new Date(iso)
-  if (Number.isNaN(fecha.getTime())) return ''
-  return new Intl.DateTimeFormat('es-PE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/Lima',
-  }).format(fecha)
+function base64De(bytes: Uint8Array): string {
+  let texto = ''
+  const bloque = 0x2000
+  for (let inicio = 0; inicio < bytes.length; inicio += bloque) {
+    const trozo = bytes.subarray(inicio, inicio + bloque)
+    texto += String.fromCharCode(...trozo)
+  }
+  return btoa(texto)
 }
 
 function leer(fila: Record<string, unknown>, campo: string): string {
@@ -204,12 +210,12 @@ function textoConteo(opciones: {
 }): string {
   if (opciones.cargando && opciones.total === 0) return '—'
   if (opciones.filtrados !== opciones.total) {
-    return `${opciones.filtrados} de ${opciones.total} comprobantes`
+    return `${opciones.filtrados} de ${fraseComprobantes(opciones.total)}`
   }
   if (opciones.mostrados < opciones.total) {
     return `Mostrando ${opciones.mostrados} de ${opciones.total}`
   }
-  return `${opciones.total} comprobantes`
+  return fraseComprobantes(opciones.total)
 }
 
 export function PanelSire() {
@@ -422,11 +428,15 @@ export function PanelSire() {
   }
 
   async function importarArchivo(libro: Libro, archivo: File) {
-    const texto = await archivo.text()
+    const bytes = new Uint8Array(await archivo.arrayBuffer())
+    const esZip =
+      archivo.name.toLowerCase().endsWith('.zip') ||
+      (bytes[0] === 0x50 && bytes[1] === 0x4b)
+    const data = esZip
+      ? { periodo, zipBase64: base64De(bytes) }
+      : { periodo, texto: new TextDecoder().decode(bytes) }
     const valor = await correr('importar', libro, () =>
-      libro === 'ventas'
-        ? importarRvieFn({ data: { periodo, texto } })
-        : importarRceFn({ data: { periodo, texto } }),
+      libro === 'ventas' ? importarRvieFn({ data }) : importarRceFn({ data }),
     )
     if (valor === null) return
     setRechazadas(libro === 'compras' ? valor.rechazadas : [])
@@ -597,68 +607,83 @@ export function PanelSire() {
         className="flex flex-col gap-2"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="periodo-sire" className="text-sm text-desvaida">
-            Periodo
-          </label>
-          <input
-            id="periodo-sire"
-            className={control}
-            type="month"
-            value={periodo}
-            onChange={(evento) => {
-              setPeriodo(evento.target.value)
-              setBusqueda('')
-              setSoloDiferencias(false) // pragma: allowlist secret
-              setLimite(PAGINA)
-              setLibros({ ventas: LIBRO_VACIO, compras: LIBRO_VACIO })
-              setDiferencias([])
-            }}
-          />
+          {pestana !== 'credenciales' ? (
+            <label
+              htmlFor="periodo-sire"
+              className="flex items-center gap-2 text-sm text-desvaida"
+            >
+              Periodo
+              <input
+                id="periodo-sire"
+                className={clasesDeControl(undefined)}
+                type="month"
+                value={periodo}
+                onChange={(evento) => {
+                  setPeriodo(evento.target.value)
+                  setBusqueda('')
+                  setSoloDiferencias(false) // pragma: allowlist secret
+                  setLimite(PAGINA)
+                  setLibros({ ventas: LIBRO_VACIO, compras: LIBRO_VACIO })
+                  setDiferencias([])
+                }}
+              />
+            </label>
+          ) : null}
           {pestana === 'diferencias' ? (
             <>
-              <label htmlFor="libro-sire" className="text-sm text-desvaida">
-                Libro
-              </label>
-              <select
-                id="libro-sire"
-                aria-label="Libro"
-                className={control}
-                value={libroFiltro}
-                onChange={(evento) => {
-                  setLibroFiltro(
-                    evento.target.value as 'todos' | 'rvie' | 'rce',
-                  )
-                  setLimite(PAGINA)
-                }}
-              >
-                <option value="todos">Todos</option>
-                <option value="rvie">Ventas</option>
-                <option value="rce">Compras</option>
-              </select>
-              <label htmlFor="tipo-sire" className="text-sm text-desvaida">
-                Tipo
-              </label>
-              <select
-                id="tipo-sire"
-                aria-label="Tipo de aviso"
-                className={control}
-                value={tipoAviso}
-                onChange={(evento) => {
-                  setTipoAviso(evento.target.value)
-                  setLimite(PAGINA)
-                }}
-              >
-                {TIPOS_DE_AVISO.map((tipo) => (
-                  <option key={tipo.id} value={tipo.id}>
-                    {tipo.etiqueta}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="libro-sire"
+                  className="text-sm whitespace-nowrap text-desvaida"
+                >
+                  Libro
+                </label>
+                <select
+                  id="libro-sire"
+                  aria-label="Libro"
+                  className={clasesDeControl(undefined)}
+                  value={libroFiltro}
+                  onChange={(evento) => {
+                    setLibroFiltro(
+                      evento.target.value as 'todos' | 'rvie' | 'rce',
+                    )
+                    setLimite(PAGINA)
+                  }}
+                >
+                  <option value="todos">Todos</option>
+                  <option value="rvie">Ventas</option>
+                  <option value="rce">Compras</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="tipo-sire"
+                  className="text-sm whitespace-nowrap text-desvaida"
+                >
+                  Tipo
+                </label>
+                <select
+                  id="tipo-sire"
+                  aria-label="Tipo de aviso"
+                  className={clasesDeControl(undefined)}
+                  value={tipoAviso}
+                  onChange={(evento) => {
+                    setTipoAviso(evento.target.value)
+                    setLimite(PAGINA)
+                  }}
+                >
+                  {TIPOS_DE_AVISO.map((tipo) => (
+                    <option key={tipo.id} value={tipo.id}>
+                      {tipo.etiqueta}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </>
           ) : null}
           {pestana !== 'credenciales' ? (
             <input
-              className={`${control} min-w-48 flex-1`}
+              className={`${clasesDeControl(undefined)} min-w-48 flex-1`}
               aria-label="Buscar"
               placeholder="Buscar"
               spellCheck={false} // pragma: allowlist secret
@@ -688,7 +713,7 @@ export function PanelSire() {
                   Subir propuesta
                   <input
                     type="file"
-                    accept=".txt,text/plain"
+                    accept=".txt,.zip,text/plain,application/zip"
                     className="sr-only"
                     disabled={accionesBloqueadas}
                     onChange={(evento) => {
@@ -717,9 +742,11 @@ export function PanelSire() {
                   variante="secundario"
                   tamano="compacto"
                   disabled={ocupado}
+                  aria-label="Agregar proveedor"
+                  title="Agregar proveedor"
                   onClick={() => setProveedor({ ruc: '', razon: '' })}
                 >
-                  Agregar proveedor
+                  Proveedor
                 </Boton>
               )}
               {estado.ticket !== null ? (
@@ -890,7 +917,7 @@ function lineaDeLibro(estado: EstadoLibro, accion: Accion | null): string {
       : `Ticket ${estado.ticket} · pedido ${cuando}`
   }
   if (estado.importadoEn !== null) {
-    return `Último cruce ${fechaLima(estado.importadoEn)} · ${estado.filas.length} comprobantes · ${fraseDiferencias(estado.avisos.length)}`
+    return `Último cruce ${fechaLima(estado.importadoEn)}`
   }
   return 'Sin cruce en este periodo'
 }
@@ -941,49 +968,59 @@ function Libro({
   })
   const visibles = filtradas.slice(0, limite)
   const nombreColumna = libro === 'ventas' ? 'Cliente' : 'Proveedor'
+  const cuentas = contarDiferencias(
+    estado.filas.map((fila) => ({
+      serie: leer(fila, 'serie'),
+      numero: leer(fila, 'numero'),
+    })),
+    estado.avisos,
+  )
+  const cargando = estado.cargando || accion !== null
 
   return (
     <section
       className="flex flex-col gap-2"
       aria-label={libro === 'ventas' ? 'Ventas' : 'Compras'}
     >
-      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <p data-testid="resumen-cruce">
+      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm lg:flex-nowrap">
+        <p className="text-desvaida" data-testid="resumen-cruce">
           {periodoValido
             ? lineaDeLibro(estado, accion)
             : 'El periodo tiene que ser un mes.'}
         </p>
-        <p data-testid="conteo">
+        <p className="text-desvaida" data-testid="conteo">
           {textoConteo({
-            cargando: estado.cargando || accion === 'importar',
+            cargando,
             mostrados: visibles.length,
             filtrados: filtradas.length,
             total: estado.filas.length,
           })}
         </p>
-        {estado.avisos.length > 0 ? (
-          <button
-            type="button"
-            aria-pressed={soloDiferencias}
-            className={`rounded-full border px-3 py-0.5 font-bold transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
-              soloDiferencias
-                ? 'border-tinta bg-tinta text-papel'
-                : 'border-borde text-tinta'
-            }`}
-            onClick={onFiltrarDiferencias}
-          >
-            {estado.avisos.length} con diferencias
-          </button>
-        ) : null}
-        {estado.avisos.length > 0 ? (
-          <button
-            type="button"
-            className="font-bold text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
-            onClick={onVerDiferencias}
-          >
-            Ver diferencias
-          </button>
-        ) : null}
+        <div className="ml-auto flex items-center gap-3">
+          {cuentas.conChip > 0 ? (
+            <button
+              type="button"
+              aria-pressed={soloDiferencias}
+              className={`rounded-full border px-3 py-0.5 font-bold transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
+                soloDiferencias
+                  ? 'border-tinta bg-tinta text-papel'
+                  : 'border-borde text-tinta'
+              }`}
+              onClick={onFiltrarDiferencias}
+            >
+              {fraseConDiferencias(cuentas.conChip)}
+            </button>
+          ) : null}
+          {cuentas.faltanEnSunat > 0 ? (
+            <button
+              type="button"
+              className="font-bold text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+              onClick={onVerDiferencias}
+            >
+              {fraseFaltanEnSunat(cuentas.faltanEnSunat)}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {estado.error !== null ? (
@@ -996,9 +1033,9 @@ function Libro({
         />
       ) : null}
 
-      {estado.cargando && estado.filas.length === 0 ? <Esqueleto /> : null}
+      {cargando && estado.filas.length === 0 ? <Esqueleto /> : null}
 
-      {!estado.cargando &&
+      {!cargando &&
       estado.filas.length === 0 &&
       estado.error === null &&
       periodoValido ? (
@@ -1010,11 +1047,11 @@ function Libro({
           filas={visibles}
           avisos={estado.avisos}
           nombreColumna={nombreColumna}
-          atenuadas={estado.cargando}
+          atenuadas={cargando}
         />
       ) : null}
 
-      {!estado.cargando && estado.filas.length > 0 && filtradas.length === 0 ? (
+      {!cargando && estado.filas.length > 0 && filtradas.length === 0 ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <p>Ningún comprobante coincide.</p>
           <Boton tamano="compacto" variante="secundario" onClick={onLimpiar}>
@@ -1067,8 +1104,8 @@ function ListaDeComprobantes({
           : ''
       }
     >
-      <div className="lg:hidden" aria-label="Comprobantes de la propuesta">
-        <ul className="flex flex-col">
+      <div className="lg:hidden">
+        <ul className="flex flex-col" aria-label="Comprobantes de la propuesta">
           {filas.map((fila) => {
             const serie = leer(fila, 'serie')
             const numero = leer(fila, 'numero')
@@ -1100,13 +1137,13 @@ function ListaDeComprobantes({
         </ul>
       </div>
       <div
-        className="hidden lg:block"
+        className={`hidden lg:grid ${COLUMNAS_LIBRO} gap-x-3`}
         role="table"
         aria-label="Comprobantes de la propuesta"
       >
         <div
           role="row"
-          className="grid grid-cols-[7rem_minmax(0,1fr)_6.5rem_auto_auto] gap-x-3 px-1 py-1 text-sm text-desvaida"
+          className="col-span-full grid grid-cols-subgrid px-1 py-1 text-sm text-desvaida"
         >
           <span role="columnheader">Comprobante</span>
           <span role="columnheader">{nombreColumna}</span>
@@ -1118,7 +1155,7 @@ function ListaDeComprobantes({
             Estado
           </span>
         </div>
-        <ul>
+        <div role="rowgroup" className="contents">
           {filas.map((fila) => {
             const serie = leer(fila, 'serie')
             const numero = leer(fila, 'numero')
@@ -1126,10 +1163,10 @@ function ListaDeComprobantes({
               leer(fila, 'nombreCliente') || leer(fila, 'nombreProveedor')
             const chip = chipDeFila(fila, avisos)
             return (
-              <li
+              <div
                 key={`${serie}-${numero}`}
                 role="row"
-                className="fila-entrada grid grid-cols-[7rem_minmax(0,1fr)_6.5rem_auto_auto] items-center gap-x-3 border-b border-borde px-1 py-1.5 text-sm"
+                className="fila-entrada col-span-full grid grid-cols-subgrid items-center border-b border-borde px-1 py-1.5 text-sm"
               >
                 <span role="cell" className="font-bold tabular-nums">
                   {serie}-{numero}
@@ -1148,10 +1185,10 @@ function ListaDeComprobantes({
                     <Chip texto={chip.texto} rojo={chip.rojo} />
                   ) : null}
                 </span>
-              </li>
+              </div>
             )
           })}
-        </ul>
+        </div>
       </div>
     </div>
   )
@@ -1223,69 +1260,96 @@ function ListaDeDiferencias({
       ) : null}
       {visibles.length > 0 ? (
         <>
-          <div className="hidden gap-x-3 px-1 text-sm text-desvaida lg:grid lg:grid-cols-[7rem_9rem_8rem_minmax(0,1fr)_auto]">
-            <span>Comprobante</span>
-            <span>Tipo</span>
-            <span className="text-right">SUNAT</span>
-            <span>SuitPay</span>
-            <span className="text-right">Diferencia</span>
-          </div>
-          <ul className="flex flex-col" aria-label="Diferencias">
-            {visibles.map((aviso) => {
-              const rojo = CODIGOS_ROJOS.has(aviso.codigo)
-              return (
-                <li
-                  key={`${aviso.libro}-${aviso.codigo}-${aviso.serie}-${aviso.numero}`}
-                  className="fila-entrada grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-b border-borde px-1 py-1.5 text-sm lg:grid-cols-[7rem_9rem_8rem_minmax(0,1fr)_auto]"
-                >
-                  <button
-                    type="button"
-                    className="text-left font-bold tabular-nums text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
-                    onClick={() => onElegir(aviso.serie, aviso.numero)}
-                  >
-                    {aviso.serie}-{aviso.numero}
-                  </button>
-                  <span>
-                    <Chip texto={ETIQUETA_AVISO[aviso.codigo]} rojo={rojo} />
-                    {aviso.cuenta > 1 ? (
-                      <span className="ml-1 text-desvaida">{aviso.cuenta}</span>
-                    ) : null}
-                  </span>
-                  <span
-                    className={`tabular-nums lg:text-right ${rojo ? 'text-aviso' : 'text-tinta'}`}
-                  >
-                    {aviso.sunat}
-                  </span>
-                  <span
-                    className="min-w-0 truncate text-tinta"
-                    title={aviso.suitpay}
-                  >
-                    {aviso.suitpay}
-                  </span>
-                  <span
-                    className={`text-right tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}
-                  >
-                    {aviso.diferencia !== ''
-                      ? aviso.diferencia
-                      : aviso.sunat === ''
-                        ? aviso.texto
-                        : ''}
-                  </span>
-                  {aviso.documento !== '' ? (
-                    <button
-                      type="button"
-                      className="col-span-2 justify-self-start font-bold text-tinta underline-offset-2 hover:underline lg:col-span-1"
-                      onClick={() =>
-                        onRegistrar(aviso.documento, aviso.nombreTercero)
-                      }
-                    >
-                      Registrar
-                    </button>
-                  ) : null}
-                </li>
-              )
-            })}
+          <ul className="flex flex-col lg:hidden" aria-label="Diferencias">
+            {visibles.map((aviso) => (
+              <TarjetaDeDiferencia
+                key={`${aviso.libro}-${aviso.codigo}-${aviso.serie}-${aviso.numero}`}
+                aviso={aviso}
+                onElegir={onElegir}
+                onRegistrar={onRegistrar}
+              />
+            ))}
           </ul>
+          <div
+            className="hidden lg:grid lg:grid-cols-[7rem_11rem_8rem_minmax(0,1fr)_minmax(0,14rem)] lg:gap-x-3"
+            role="table"
+            aria-label="Diferencias"
+          >
+            <div
+              role="row"
+              className="col-span-full grid grid-cols-subgrid px-1 text-sm text-desvaida"
+            >
+              <span role="columnheader">Comprobante</span>
+              <span role="columnheader">Tipo</span>
+              <span role="columnheader" className="text-right">
+                SUNAT
+              </span>
+              <span role="columnheader">SuitPay</span>
+              <span role="columnheader" className="text-right">
+                Diferencia
+              </span>
+            </div>
+            <div role="rowgroup" className="contents">
+              {visibles.map((aviso) => {
+                const rojo = CODIGOS_ROJOS.has(aviso.codigo)
+                return (
+                  <div
+                    key={`${aviso.libro}-${aviso.codigo}-${aviso.serie}-${aviso.numero}`}
+                    role="row"
+                    className="fila-entrada col-span-full grid grid-cols-subgrid items-baseline border-b border-borde px-1 py-1.5 text-sm"
+                  >
+                    <span role="cell">
+                      <button
+                        type="button"
+                        className="text-left font-bold tabular-nums text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+                        onClick={() => onElegir(aviso.serie, aviso.numero)}
+                      >
+                        {aviso.serie}-{aviso.numero}
+                      </button>
+                    </span>
+                    <span role="cell">
+                      <Chip texto={ETIQUETA_AVISO[aviso.codigo]} rojo={rojo} />
+                      {aviso.cuenta > 1 ? (
+                        <span className="ml-1 text-desvaida">
+                          {aviso.cuenta}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span
+                      role="cell"
+                      className={`text-right tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}
+                    >
+                      {aviso.sunat}
+                    </span>
+                    <span
+                      role="cell"
+                      className="min-w-0 truncate text-tinta"
+                      title={aviso.suitpay}
+                    >
+                      {aviso.suitpay}
+                    </span>
+                    <span
+                      role="cell"
+                      className={`min-w-0 text-right tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}
+                    >
+                      {textoDeDiferencia(aviso)}
+                    </span>
+                    {aviso.documento !== '' ? (
+                      <button
+                        type="button"
+                        className="col-span-full justify-self-start font-bold text-tinta underline-offset-2 hover:underline"
+                        onClick={() =>
+                          onRegistrar(aviso.documento, aviso.nombreTercero)
+                        }
+                      >
+                        Registrar
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         </>
       ) : null}
       {!cargando && avisos.length > 0 && filtrados.length === 0 ? (
@@ -1302,6 +1366,82 @@ function ListaDeDiferencias({
         </Boton>
       ) : null}
     </section>
+  )
+}
+
+function textoDeDiferencia(aviso: AvisoDeCruce): string {
+  if (aviso.diferencia !== '') return aviso.diferencia
+  if (aviso.sunat === '') return aviso.texto
+  return ''
+}
+
+function textoSinComprobante(aviso: AvisoDeCruce): string {
+  const prefijo = `${aviso.serie}-${aviso.numero} `
+  if (aviso.texto.startsWith(prefijo)) return aviso.texto.slice(prefijo.length)
+  return aviso.texto
+}
+
+function TarjetaDeDiferencia({
+  aviso,
+  onElegir,
+  onRegistrar,
+}: {
+  aviso: AvisoDeCruce
+  onElegir: (serie: string, numero: string) => void
+  onRegistrar: (ruc: string, razon: string) => void
+}) {
+  const rojo = CODIGOS_ROJOS.has(aviso.codigo)
+  const sola = aviso.codigo === 'solo_sunat' || aviso.codigo === 'solo_suitpay'
+  return (
+    <li className="fila-entrada flex flex-col gap-1 border-b border-borde px-1 py-1.5 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className="text-left font-bold tabular-nums text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+          onClick={() => onElegir(aviso.serie, aviso.numero)}
+        >
+          {aviso.serie}-{aviso.numero}
+        </button>
+        <Chip texto={ETIQUETA_AVISO[aviso.codigo]} rojo={rojo} />
+      </div>
+      {sola ? (
+        <p className="text-xs text-desvaida">{textoSinComprobante(aviso)}</p>
+      ) : (
+        <div className="grid grid-cols-3 gap-2">
+          <Cifra etiqueta="SUNAT" valor={aviso.sunat} rojo={rojo} />
+          <Cifra etiqueta="SuitPay" valor={aviso.suitpay} />
+          <Cifra etiqueta="Dif." valor={textoDeDiferencia(aviso)} rojo={rojo} />
+        </div>
+      )}
+      {aviso.documento !== '' ? (
+        <button
+          type="button"
+          className="justify-self-start font-bold text-tinta underline-offset-2 hover:underline"
+          onClick={() => onRegistrar(aviso.documento, aviso.nombreTercero)}
+        >
+          Registrar
+        </button>
+      ) : null}
+    </li>
+  )
+}
+
+function Cifra({
+  etiqueta,
+  valor,
+  rojo,
+}: {
+  etiqueta: string
+  valor: string
+  rojo?: boolean
+}) {
+  return (
+    <p className="min-w-0">
+      <span className="block text-xs text-desvaida">{etiqueta}</span>
+      <span className={`tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}>
+        {valor}
+      </span>
+    </p>
   )
 }
 
@@ -1342,20 +1482,30 @@ function BandaDeError({
   onReintentar: () => void
   onCredenciales?: () => void
 }) {
+  const vista = presentacionDeError(mensaje)
   return (
     <div
       role="alert"
       className="fila-entrada flex flex-wrap items-center gap-2 rounded-2xl border border-aviso px-4 py-2 text-sm text-aviso"
     >
-      <p className="min-w-0 flex-1">{mensaje}</p>
-      <Boton tamano="compacto" variante="secundario" onClick={onReintentar}>
-        Reintentar
-      </Boton>
+      <div className="min-w-0 flex-1">
+        <p>{vista.corto}</p>
+        {vista.detalle !== null ? (
+          <details className="mt-1">
+            <summary className="cursor-pointer text-xs">Detalle</summary>
+            <p className="mt-1 text-xs">{vista.detalle}</p>
+          </details>
+        ) : null}
+      </div>
       {onCredenciales !== undefined ? (
-        <Boton tamano="compacto" variante="secundario" onClick={onCredenciales}>
+        <Boton tamano="compacto" variante="principal" onClick={onCredenciales}>
           Revisar credenciales SOL
         </Boton>
-      ) : null}
+      ) : (
+        <Boton tamano="compacto" variante="secundario" onClick={onReintentar}>
+          Reintentar
+        </Boton>
+      )}
     </div>
   )
 }
@@ -1499,27 +1649,27 @@ function Credenciales({
         <p className="text-sm text-tinta">
           {vista === null ? '' : `${vista.razonSocial} · RUC ${vista.ruc}`}
         </p>
-        <p
-          ref={estado}
-          tabIndex={-1}
-          className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm font-bold text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
-          data-testid="estado-credenciales"
-        >
-          {lectura === 'cargando' ? (
-            'Leyendo…'
-          ) : lectura === 'fallo' ? (
-            'No se pudieron leer'
-          ) : vista?.configurada ? (
-            <>
-              <BadgeCheck className="size-3.5" aria-hidden />
-              {cuando === ''
-                ? 'Configurada'
-                : `Configurada · actualizada el ${cuando}`}
-            </>
-          ) : (
-            'Sin credenciales'
-          )}
-        </p>
+        {lectura === 'fallo' ? null : (
+          <p
+            ref={estado}
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm font-bold text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+            data-testid="estado-credenciales"
+          >
+            {lectura === 'cargando' ? (
+              'Leyendo…'
+            ) : vista?.configurada ? (
+              <>
+                <BadgeCheck className="size-3.5" aria-hidden />
+                {cuando === ''
+                  ? 'Configurada'
+                  : `Configurada · actualizada el ${cuando}`}
+              </>
+            ) : (
+              'Sin credenciales'
+            )}
+          </p>
+        )}
       </div>
       {errorLectura !== null ? (
         <BandaDeError
@@ -1556,7 +1706,7 @@ function Credenciales({
             <input
               id={idUsuario}
               ref={usuarioRef}
-              className={controlDe(errores.usuario)}
+              className={clasesDeControl(errores.usuario)}
               autoComplete="off"
               spellCheck={false} // pragma: allowlist secret
               aria-invalid={errores.usuario !== undefined}
@@ -1576,7 +1726,7 @@ function Credenciales({
               id={idClave}
               ref={claveRef}
               type="password"
-              className={controlDe(errores.clave)}
+              className={clasesDeControl(errores.clave)}
               autoComplete="new-password"
               aria-invalid={errores.clave !== undefined}
               aria-describedby={
@@ -1594,7 +1744,7 @@ function Credenciales({
             <input
               id={idClient}
               ref={clientIdRef}
-              className={controlDe(errores.clientId)}
+              className={clasesDeControl(errores.clientId)}
               autoComplete="off"
               spellCheck={false} // pragma: allowlist secret
               aria-invalid={errores.clientId !== undefined}
@@ -1614,7 +1764,7 @@ function Credenciales({
               id={idSecreto}
               ref={secretoRef}
               type="password"
-              className={controlDe(errores.clientSecret)}
+              className={clasesDeControl(errores.clientSecret)}
               autoComplete="new-password"
               aria-invalid={errores.clientSecret !== undefined}
               aria-describedby={
@@ -1627,11 +1777,6 @@ function Credenciales({
             />
           </CampoCredencial>
         </fieldset>
-        {Object.keys(errores).length > 0 ? (
-          <div role="alert" className="text-sm text-aviso">
-            {Object.values(errores).join(' ')}
-          </div>
-        ) : null}
         <Boton
           type="submit"
           variante="principal"
@@ -1657,7 +1802,7 @@ function Credenciales({
         descripcion={
           cuando === ''
             ? 'Se reemplazarán las credenciales guardadas.'
-            : `Se reemplazarán las credenciales guardadas el ${cuando}.`
+            : `Se reemplazarán las credenciales guardadas el ${cuando}`
         }
         pie={
           <>
@@ -1686,10 +1831,6 @@ function Credenciales({
       </Modal>
     </section>
   )
-}
-
-function controlDe(error: string | undefined): string {
-  return error === undefined ? control : `${control} border-aviso`
 }
 
 function CampoCredencial({
@@ -1761,7 +1902,7 @@ function FormularioProveedor({
         RUC
         <input
           id="ruc-proveedor"
-          className={control}
+          className={clasesDeControl(undefined)}
           inputMode="numeric"
           autoComplete="off"
           spellCheck={false} // pragma: allowlist secret
@@ -1773,7 +1914,7 @@ function FormularioProveedor({
         Razón social
         <input
           id="razon-proveedor"
-          className={control}
+          className={clasesDeControl(undefined)}
           spellCheck={false} // pragma: allowlist secret
           value={razon}
           onChange={(evento) => setRazon(evento.target.value)}

@@ -94,7 +94,7 @@ const ENLACES: readonly {
   {
     to: '/administracion/sire',
     titulo: 'SIRE',
-    descripcion: 'Propuestas de ventas y compras, y avisos del cruce.',
+    descripcion: 'Propuestas de ventas y compras, y diferencias.',
     icono: Landmark,
     soloAdministrador: true,
   },
