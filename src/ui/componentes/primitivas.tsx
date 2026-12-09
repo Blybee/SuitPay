@@ -23,7 +23,7 @@ function unir(...clases: readonly (string | false | undefined)[]): string {
 
 export type VarianteDeBoton =
   'principal' | 'secundario' | 'peligro' | 'discreto'
-export type TamanoDeBoton = 'normal' | 'grande' | 'icono'
+export type TamanoDeBoton = 'normal' | 'grande' | 'icono' | 'compacto'
 
 const ESTILOS_DE_BOTON: Record<VarianteDeBoton, string> = {
   principal:
@@ -65,7 +65,9 @@ export function Boton({
           ? 'size-11 shrink-0 p-0'
           : tamano === 'grande'
             ? 'min-h-11 px-4 text-cuerpo md:min-h-14 md:px-8 md:text-entrada'
-            : 'min-h-11 px-5',
+            : tamano === 'compacto'
+              ? 'h-9 min-h-9 px-3 text-sm'
+              : 'min-h-11 px-5',
         ESTILOS_DE_BOTON[variante],
         className,
       )}
@@ -89,8 +91,7 @@ export interface PropsDeCampo extends ComponentPropsWithoutRef<'input'> {
   readonly superficie?: 'mesa' | 'papel'
 }
 
-export interface PropsDeCampoArea
-  extends ComponentPropsWithoutRef<'textarea'> {
+export interface PropsDeCampoArea extends ComponentPropsWithoutRef<'textarea'> {
   readonly invalido?: boolean
   readonly variante?: VarianteDeCampo
   readonly superficie?: 'mesa' | 'papel'

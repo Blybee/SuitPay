@@ -5,7 +5,7 @@ import {
   TIPO_IDENTIDAD_SUNAT,
 } from '#/domain/sire/catalogos.ts'
 import { cruzarRvie } from '#/domain/sire/cruce.ts'
-import { centimosDeMontoSunat } from '#/domain/sire/montos.ts'
+import { centimosDeMontoSunat, solesEnPantalla } from '#/domain/sire/montos.ts'
 import { lineaRvieDeComprobante, parsearTextoRvie } from '#/domain/sire/rvie.ts'
 import type { ComprobanteParaRvie } from '#/domain/sire/rvie.ts'
 
@@ -104,6 +104,12 @@ describe('archivo RVIE', () => {
     expect(centimosDeMontoSunat('118.5')).toBe(11_850)
     expect(centimosDeMontoSunat('-1.00')).toBe(-100)
   })
+
+  it('agrupa los miles en pantalla sin usar coma flotante', () => {
+    expect(solesEnPantalla(11_810)).toBe('S/\u00a0118.10')
+    expect(solesEnPantalla(10_030_000)).toBe('S/\u00a0100,300.00')
+    expect(solesEnPantalla(-100)).toBe('-S/\u00a01.00')
+  })
 })
 
 describe('cruce RVIE', () => {
@@ -148,6 +154,12 @@ describe('cruce RVIE', () => {
     expect(textos).toContain(
       'B001-3 está en SuitPay y no en la propuesta de SUNAT.',
     )
+    const igv = avisos.find((aviso) => aviso.codigo === 'igv')
+    expect(igv?.serie).toBe('F001')
+    expect(igv?.numero).toBe('15')
+    expect(igv?.sunat).toBe('S/\u00a019.00')
+    expect(igv?.suitpay).toBe('S/\u00a018.00')
+    expect(igv?.diferencia).toBe('S/\u00a01.00')
     expect(avisos.some((aviso) => aviso.codigo === 'base')).toBe(false) // pragma: allowlist secret
   })
 })

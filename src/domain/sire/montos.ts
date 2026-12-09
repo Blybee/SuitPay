@@ -30,3 +30,16 @@ export function montoSunatDeCentimos(centimos: number): string {
 export function solesDeCentimos(centimos: number): string {
   return `S/ ${montoSunatDeCentimos(centimos)}`
 }
+
+/**
+ * Importe de pantalla: separador de miles y espacio irrompible tras «S/».
+ * Misma aritmética entera que el archivo; no pasa por coma flotante.
+ */
+export function solesEnPantalla(centimos: number): string {
+  const negativo = centimos < 0
+  const absoluto = Math.abs(centimos)
+  const enteros = Math.trunc(absoluto / 100)
+  const decimales = String(absoluto % 100).padStart(2, '0')
+  const grupos = String(enteros).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${negativo ? '-' : ''}S/\u00a0${grupos}.${decimales}`
+}

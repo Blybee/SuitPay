@@ -145,7 +145,8 @@ const MENSAJES: Record<CodigoDeError, string> = {
   entrada_ya_registrada: 'Ese trabajador ya tiene una entrada ese día.',
   solicitud_ya_resuelta: 'Esa solicitud ya no está pendiente.',
 
-  credenciales_sire_invalidas: 'credenciales inválidas o revocadas',
+  credenciales_sire_invalidas:
+    'Las credenciales SOL no son válidas o fueron revocadas. Reemplázalas en Credenciales SOL.',
   secreto_sol_no_provisionado:
     'El secreto SUITPAY_SOL_SIRE no existe. SuitPay no lo crea: hay que confirmar la región (fuera de Perú es un flujo transfronterizo, Ley 29733) y que los Data Access audit logs de Secret Manager estén activos, y recién entonces provisionarlo.',
   sire_no_disponible:

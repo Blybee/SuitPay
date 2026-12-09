@@ -85,7 +85,9 @@ describe('cliente SIRE', () => {
     }
     await expect(
       cliente(fetchImpl).consultar('rvie', '202603', 'T1'),
-    ).rejects.toThrow('credenciales inválidas o revocadas')
+    ).rejects.toThrow(
+      'Las credenciales SOL no son válidas o fueron revocadas. Reemplázalas en Credenciales SOL.',
+    )
     expect(oauth).toBe(2)
     expect(api).toBe(2)
   })
@@ -120,7 +122,9 @@ describe('cliente SIRE', () => {
       cliente(fetch401, async (ms) => {
         sleepsDe401.push(ms)
       }).consultar('rvie', '202603', 'T9'),
-    ).rejects.toThrow('credenciales inválidas o revocadas')
+    ).rejects.toThrow(
+      'Las credenciales SOL no son válidas o fueron revocadas. Reemplázalas en Credenciales SOL.',
+    )
     expect(sleepsDe401).toEqual([])
   })
 

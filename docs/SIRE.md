@@ -19,5 +19,5 @@ Al generar las credenciales en SOL, la URI es «MIGE RCE y RVIE - SIRE» y el al
 - «CLIENTE VARIOS» no se escribe en el campo 13. El tipo de la tabla 1 para sin documento es 0, distinto del código que usa el emisor electrónico.
 - El desglose (base, IGV, exonerado, inafecto, ICBPER, total) sale del XML del emisor, en céntimos. No se divide el total entre 1.18.
 - Los anulados se exportan con importes en 0.00 (nota 3 de 2023: baja comunicada). Un rechazado no se trata como anulado.
-- El secreto `SUITPAY_SOL_SIRE` no lo crea SuitPay. Antes de la primera Clave SOL real hay que confirmar la región (Ley 29733) y los Data Access audit logs. La auditoría de cambios no guarda el valor y no se borra desde la app: la conservación mínima que cita el DS 016-2024-JUS es de dos años.
+- El secreto `SUITPAY_SOL_SIRE` no lo crea SuitPay. Antes de la primera Clave SOL real hay que confirmar la región (Ley 29733) y los Data Access audit logs. La auditoría de cambios no guarda el valor y no se borra desde la app: la conservación mínima que cita el DS 016-2024-JUS es de dos años. Esa lista no se muestra en la pantalla de credenciales; solo aparece el error si el secreto todavía no está provisionado.
 - Notas de crédito, CAR, liquidación de IGV, renta, compras con orden y planilla quedan fuera de este módulo.

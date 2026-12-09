@@ -115,19 +115,22 @@ test('un cruce con diferencias muestra los avisos', async ({ page }) => {
     buffer: Buffer.from(PROPUESTA_EJEMPLO),
   })
   await expect(page.getByText(/Se cruzaron/)).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('tab', { name: 'Avisos del cruce' }).click()
   await expect(
-    page.getByText('IGV distinto: SUNAT S/ 19.00, SuitPay S/ 18.00.'),
+    page.getByRole('button', { name: /con diferencias/ }),
   ).toBeVisible()
-  await expect(
-    page.getByText('Total distinto: SUNAT S/ 119.00, SuitPay S/ 118.00.'),
-  ).toBeVisible()
-  await expect(
-    page.getByText('B001-9 está en SUNAT y no en SuitPay.'),
-  ).toBeVisible()
-  await expect(
-    page.getByText('B001-3 está en SuitPay y no en la propuesta de SUNAT.'),
-  ).toBeVisible()
+  await page.getByLabel('Buscar').fill('serie')
+  await expect(page.getByText(/0 de \d+ comprobantes/)).toBeVisible()
+  await page.getByLabel('Buscar').fill('')
+  await page.getByRole('tab', { name: 'Diferencias del cruce' }).click()
+  await expect(page.getByRole('button', { name: 'F001-15' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'B001-9' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'B001-3' })).toBeVisible()
+  await expect(page.getByText('IGV', { exact: true }).first()).toBeVisible() // pragma: allowlist secret
+  await expect(page.getByText(/S\/\s*19\.00/).first()).toBeVisible()
+  await expect(page.getByText(/S\/\s*18\.00/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'F001-15' }).first().click()
+  await expect(page.getByLabel('Buscar')).toHaveValue('F001-15')
+  await expect(page.getByRole('button', { name: 'B001-9' })).toHaveCount(0)
   await page.screenshot({
     path: '/opt/cursor/artifacts/sire-avisos.png',
     fullPage: true,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cruzarRce } from '#/domain/sire/cruce.ts'
+import { agruparAvisos, cruzarRce } from '#/domain/sire/cruce.ts'
 import { clasificarTextoRce, parsearLineaRce } from '#/domain/sire/rce.ts'
 
 function lineaRce(): string {
@@ -66,5 +66,24 @@ describe('propuesta RCE', () => {
     expect(avisos[0]?.texto).toContain('está en SUNAT y no en SuitPay')
     expect(avisos[1]?.texto).toContain('PROVEEDOR EJEMPLO S.A.C.')
     expect(avisos[1]?.texto).toContain('OTRO NOMBRE S.A.C.')
+  })
+
+  it('junta la factura ausente y el proveedor ausente en una fila', () => {
+    const fila = parsearLineaRce(lineaRce(), 1)
+    const avisos = cruzarRce({
+      periodo: '2026-03',
+      propuesta: [fila],
+      proveedores: [],
+    })
+    expect(avisos.map((aviso) => aviso.codigo)).toEqual([
+      'solo_sunat',
+      'proveedor_ausente',
+    ])
+    const visibles = agruparAvisos(avisos)
+    expect(visibles).toHaveLength(1)
+    expect(visibles[0]?.cuenta).toBe(2)
+    expect(visibles[0]?.suitpay).toBe('Proveedor no registrado')
+    expect(visibles[0]?.documento).toBe('20100070970')
+    expect(visibles[0]?.nombreTercero).toBe('PROVEEDOR EJEMPLO S.A.C.')
   })
 })
