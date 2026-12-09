@@ -1,14 +1,15 @@
-import {
-  exito,
-  propagarFallo,
-  fallo
+import { exito, propagarFallo, fallo } from '../interfaz.ts'
+import type {
+  ClienteEnviado,
+  DocumentoEmitido,
+  LineaParaEmitir,
+  PeticionDeEmision,
+  Resultado,
 } from '../interfaz.ts'
-import type {DocumentoEmitido, LineaParaEmitir, PeticionDeEmision, Resultado} from '../interfaz.ts';
+import { desgloseDesdeUbl } from './desglose-ubl.ts'
 import { traducirEstado } from './estados.ts'
-import {
-  pedirAlProveedor
-} from './transporte.ts'
-import type {ConfiguracionDelProveedor} from './transporte.ts';
+import { pedirAlProveedor } from './transporte.ts'
+import type { ConfiguracionDelProveedor } from './transporte.ts'
 
 /**
  * La emisión contra el proveedor.
@@ -33,7 +34,26 @@ const COMODIN_DE_NUMERO = '#'
  * Códigos de identidad del cliente en la API v3 del proveedor (catálogo propio).
  * Vocabulario ajeno: no sale de este módulo.
  */
-function codigoTipoDocumentoCliente(tipo: string): string {
+/**
+ * Lo que se envía cuando la venta no trae cliente. El código `1` es del
+ * catálogo del proveedor (eventual), no de la tabla 1 de SUNAT.
+ */
+export const CLIENTE_EVENTUAL_ENVIADO = {
+  codigoProveedor: '1',
+  numeroDocumento: '00000000',
+  denominacion: 'CLIENTE VARIOS',
+  tipoSuitPay: 'SIN_DOCUMENTO',
+} as const
+
+export function clienteEnviadoSinIdentidad(): ClienteEnviado {
+  return {
+    tipoDocumento: CLIENTE_EVENTUAL_ENVIADO.tipoSuitPay,
+    numeroDocumento: CLIENTE_EVENTUAL_ENVIADO.numeroDocumento,
+    denominacion: CLIENTE_EVENTUAL_ENVIADO.denominacion,
+  }
+}
+
+export function codigoTipoDocumentoCliente(tipo: string): string {
   switch (tipo) {
     case 'RUC':
       return '4'
@@ -97,7 +117,9 @@ function numeroDe(valor: string | number | undefined): number | null {
   if (typeof valor === 'number') {
     return Number.isFinite(valor) ? valor : null
   }
-  const parte = valor.includes('-') ? valor.slice(valor.lastIndexOf('-') + 1) : valor
+  const parte = valor.includes('-')
+    ? valor.slice(valor.lastIndexOf('-') + 1)
+    : valor
   const numero = Number.parseInt(parte, 10)
   return Number.isFinite(numero) ? numero : null
 }
@@ -106,7 +128,10 @@ export async function emitirDocumento(
   configuracion: ConfiguracionDelProveedor,
   peticion: PeticionDeEmision,
 ): Promise<Resultado<DocumentoEmitido>> {
-  if (peticion.tipoDocumento !== 'boleta' && peticion.tipoDocumento !== 'factura') {
+  if (
+    peticion.tipoDocumento !== 'boleta' &&
+    peticion.tipoDocumento !== 'factura'
+  ) {
     return fallo('rechazo_definitivo', 'tipo_no_emitible_por_el_proveedor')
   }
 
@@ -118,9 +143,9 @@ export async function emitirDocumento(
     cliente:
       peticion.cliente === null
         ? {
-            cliente_tipo_documento: '1',
-            cliente_numero_documento: '00000000',
-            cliente_denominacion: 'CLIENTE VARIOS',
+            cliente_tipo_documento: CLIENTE_EVENTUAL_ENVIADO.codigoProveedor,
+            cliente_numero_documento: CLIENTE_EVENTUAL_ENVIADO.numeroDocumento,
+            cliente_denominacion: CLIENTE_EVENTUAL_ENVIADO.denominacion,
             cliente_direccion: '',
             cliente_email: '',
             cliente_telefono: '',
@@ -153,7 +178,11 @@ export async function emitirDocumento(
     observaciones: '',
   }
 
-  const respuesta = await pedirAlProveedor(configuracion, RUTA_DE_EMISION, cuerpo)
+  const respuesta = await pedirAlProveedor(
+    configuracion,
+    RUTA_DE_EMISION,
+    cuerpo,
+  )
 
   if (!respuesta.ok) {
     return propagarFallo(respuesta.fallo)
@@ -163,18 +192,18 @@ export async function emitirDocumento(
   const datos = cuerpoRespuesta.data
 
   if (datos === undefined) {
-    return fallo(
-      'indeterminado',
-      'exito_sin_documento',
-      respuesta.valor.rastro,
-    )
+    return fallo('indeterminado', 'exito_sin_documento', respuesta.valor.rastro)
   }
 
   const numeroAsignado =
     numeroDe(datos.numero) ?? numeroDe(datos.number) ?? peticion.numero
 
   if (numeroAsignado === null) {
-    return fallo('indeterminado', 'numero_no_determinado', respuesta.valor.rastro)
+    return fallo(
+      'indeterminado',
+      'numero_no_determinado',
+      respuesta.valor.rastro,
+    )
   }
 
   if (peticion.numero !== null && numeroAsignado !== peticion.numero) {
@@ -193,6 +222,7 @@ export async function emitirDocumento(
     ('registrado' as const)
 
   const archivos = cuerpoRespuesta.archivos ?? cuerpoRespuesta.links
+  const desglose = await desgloseDesdeEnlace(archivos?.xml, configuracion.token)
 
   return exito({
     serie: peticion.serie,
@@ -205,5 +235,32 @@ export async function emitirDocumento(
     },
     referenciaExterna: datos.external_id ?? datos.archivo ?? datos.filename,
     rastro: respuesta.valor.rastro,
+    desglose,
+    clienteEnviado:
+      peticion.cliente === null ? clienteEnviadoSinIdentidad() : null,
   })
+}
+
+/**
+ * Una lectura del XML, aparte de la emisión. Si falla, la emisión ya ocurrió
+ * y el desglose queda vacío: no se reintenta el comprobante.
+ */
+async function desgloseDesdeEnlace(
+  url: string | undefined,
+  token: string,
+): Promise<DocumentoEmitido['desglose']> {
+  if (url === undefined || url === '') return null
+  try {
+    const respuesta = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/xml, text/xml, */*',
+      },
+      signal: AbortSignal.timeout(8_000),
+    })
+    if (!respuesta.ok) return null
+    return desgloseDesdeUbl(await respuesta.text())
+  } catch {
+    return null
+  }
 }

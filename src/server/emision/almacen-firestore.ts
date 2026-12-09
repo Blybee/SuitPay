@@ -1,9 +1,5 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
-import type {
-  DocumentData,
-  Firestore,
-  Query,
-} from 'firebase-admin/firestore'
+import type { DocumentData, Firestore, Query } from 'firebase-admin/firestore'
 import { COLECCIONES, bd } from '../firebase/admin.ts'
 import type {
   AlmacenDeEmision,
@@ -49,7 +45,9 @@ function esOpacoParaFirestore(valor: object): boolean {
 }
 
 /** Firestore rechaza `undefined`; el rastro del proveedor lo usa a menudo. */
-function sinUndefined<T extends Record<string, unknown>>(objeto: T): DocumentData {
+function sinUndefined<T extends Record<string, unknown>>(
+  objeto: T,
+): DocumentData {
   const limpio: DocumentData = {}
   for (const [clave, valor] of Object.entries(objeto)) {
     if (valor === undefined) continue
@@ -76,6 +74,18 @@ function serializarIntento(intento: IntentoDeEmision): DocumentData {
   })
 }
 
+function esDesglose(
+  valor: unknown,
+): valor is NonNullable<Comprobante['desglose']> {
+  if (typeof valor !== 'object' || valor === null) return false // pragma: allowlist secret
+  const datos = valor as Record<string, unknown>
+  return (
+    typeof datos['baseImponibleCentimos'] === 'number' &&
+    typeof datos['igvCentimos'] === 'number' &&
+    typeof datos['totalCentimos'] === 'number'
+  )
+}
+
 function aComprobante(id: string, datos: DocumentData): Comprobante {
   return {
     id,
@@ -86,6 +96,7 @@ function aComprobante(id: string, datos: DocumentData): Comprobante {
     cliente: datos['cliente'] ?? null,
     lineas: datos['lineas'] ?? [],
     total: datos['total'] ?? 0,
+    desglose: esDesglose(datos['desglose']) ? datos['desglose'] : null,
     condicionPago: datos['condicionPago'],
     medioPago: datos['medioPago'] ?? null,
     vendedorId: datos['vendedorId'],
@@ -103,7 +114,7 @@ function aComprobante(id: string, datos: DocumentData): Comprobante {
         rastro: intento['rastro'] ?? null,
       }),
     ),
-        anulacion:
+    anulacion:
       datos['anulacion'] === undefined || datos['anulacion'] === null
         ? null
         : {
@@ -137,6 +148,7 @@ function desdeComprobante(comprobante: Comprobante): DocumentData {
     cliente: comprobante.cliente,
     lineas: comprobante.lineas,
     total: comprobante.total,
+    desglose: comprobante.desglose ?? null,
     condicionPago: comprobante.condicionPago,
     medioPago: comprobante.medioPago,
     vendedorId: comprobante.vendedorId,
@@ -183,7 +195,9 @@ export class AlmacenFirestore implements AlmacenDeEmision {
         },
 
         leerSerie: async (serieId) => {
-          const referencia = this.base.collection(COLECCIONES.series).doc(serieId)
+          const referencia = this.base
+            .collection(COLECCIONES.series)
+            .doc(serieId)
           const instantanea = await tx.get(referencia)
           if (!instantanea.exists) return undefined
           const datos = instantanea.data() ?? {}
@@ -215,14 +229,18 @@ export class AlmacenFirestore implements AlmacenDeEmision {
             id: cotizacionId,
             estado: datos['estado'],
             creadoPor:
-              typeof datos['creadoPor'] === 'string' ? datos['creadoPor'] : undefined,
+              typeof datos['creadoPor'] === 'string'
+                ? datos['creadoPor']
+                : undefined,
             canal: datos['canal'] === 'vecino' ? 'vecino' : 'general',
             generacionPedido:
               typeof datos['generacionPedido'] === 'number'
                 ? datos['generacionPedido']
                 : 0,
             totalDeudas:
-              typeof datos['totalDeudas'] === 'number' ? datos['totalDeudas'] : 0,
+              typeof datos['totalDeudas'] === 'number'
+                ? datos['totalDeudas']
+                : 0,
           } satisfies Cotizacion
         },
 
@@ -237,8 +255,7 @@ export class AlmacenFirestore implements AlmacenDeEmision {
           if (!instantanea.exists) return undefined
           const datos = instantanea.data() ?? {}
           return {
-            fecha:
-              typeof datos['fecha'] === 'string' ? datos['fecha'] : fecha,
+            fecha: typeof datos['fecha'] === 'string' ? datos['fecha'] : fecha,
             total: typeof datos['total'] === 'number' ? datos['total'] : 0,
             generacion:
               typeof datos['generacion'] === 'number' ? datos['generacion'] : 0,
@@ -346,10 +363,7 @@ export class AlmacenFirestore implements AlmacenDeEmision {
       const previos = (instantanea.data()?.['intentos'] ?? []) as unknown[]
       tx.update(referencia, {
         ...payload,
-        intentos: [
-          ...previos,
-          serializarIntento(nuevoIntento),
-        ],
+        intentos: [...previos, serializarIntento(nuevoIntento)],
       })
     })
   }

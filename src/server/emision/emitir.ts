@@ -10,14 +10,11 @@ import { motivoDeRucParaFactura } from '../../domain/documentos/ruc-de-factura.t
 import { evaluarIdentificacionDelComprador } from '../../domain/documentos/umbral.ts'
 import { esLocal } from '../../domain/locales/mapa.ts'
 import type { Local } from '../../domain/locales/mapa.ts'
-import { REGLAS  } from '../../domain/documentos/tipos.ts'
-import type {TipoDeDocumento} from '../../domain/documentos/tipos.ts';
+import { REGLAS } from '../../domain/documentos/tipos.ts'
+import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
 import { fallar } from '../errores.ts'
-import {
-  obligaAReconciliar
-  
-} from '../proveedor/interfaz.ts'
-import type {ProveedorDeEmision} from '../proveedor/interfaz.ts';
+import { obligaAReconciliar } from '../proveedor/interfaz.ts'
+import type { ProveedorDeEmision } from '../proveedor/interfaz.ts'
 import type {
   AlmacenDeEmision,
   Comprobante,
@@ -106,10 +103,12 @@ export interface PeticionDeEmitir {
   /**
    * Días de deuda a consumir. Si hay elementos, no se vacía el pedido vivo.
    */
-  readonly fechasDeuda: readonly {
-    readonly fecha: string
-    readonly generacion: number
-  }[] | null
+  readonly fechasDeuda:
+    | readonly {
+        readonly fecha: string
+        readonly generacion: number
+      }[]
+    | null
   /** El total que calculó el cliente. Solo para comparar; manda el servidor. */
   readonly totalDeclarado?: Centimos
 }
@@ -173,7 +172,9 @@ export async function emitirComprobante(
   if (!pedidoEsEmitible(peticion.lineas)) {
     // Cubre el pedido vacío y la línea con importe no positivo (FR-013).
     fallar(
-      peticion.lineas.length === 0 ? 'peticion_invalida' : 'importe_no_positivo',
+      peticion.lineas.length === 0
+        ? 'peticion_invalida'
+        : 'importe_no_positivo',
     )
   }
 
@@ -287,7 +288,10 @@ async function reclamarEnTransaccion(
     const deudasLeidas: { fecha: string; total: number }[] = []
     if (peticion.cotizacionId !== null) {
       cotizacionViva = await transaccion.leerCotizacion(peticion.cotizacionId)
-      if (cotizacionViva === undefined || cotizacionViva.estado !== 'pendiente') {
+      if (
+        cotizacionViva === undefined ||
+        cotizacionViva.estado !== 'pendiente'
+      ) {
         fallar('cotizacion_ya_usada', {
           cotizacionId: peticion.cotizacionId,
         })
@@ -345,7 +349,7 @@ async function reclamarEnTransaccion(
               numeroDocumento: peticion.cliente.numeroDocumento,
               denominacion: peticion.cliente.denominacion,
               direccion: peticion.cliente.direccion ?? null,
-              eventual: false,
+              eventual: peticion.cliente.numeroDocumento === '00000000',
             },
       lineas: datos.lineas,
       total: datos.total,
@@ -517,6 +521,18 @@ async function invocarProveedorYRegistrar(
   await contexto.almacen.actualizarComprobante(comprobante.id, {
     estado,
     numero: emitido.numero,
+    ...(emitido.desglose !== undefined ? { desglose: emitido.desglose } : {}),
+    ...(emitido.clienteEnviado
+      ? {
+          cliente: {
+            tipoDocumento: emitido.clienteEnviado.tipoDocumento,
+            numeroDocumento: emitido.clienteEnviado.numeroDocumento,
+            denominacion: emitido.clienteEnviado.denominacion,
+            direccion: null,
+            eventual: true,
+          },
+        }
+      : {}),
     proveedor: datosProveedor,
     nuevoIntento: {
       momento: opciones.momento,

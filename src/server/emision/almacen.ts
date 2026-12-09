@@ -1,6 +1,10 @@
-import type { EstadoDeComprobante, TipoDeDocumento } from '../../domain/documentos/tipos.ts'
+import type {
+  EstadoDeComprobante,
+  TipoDeDocumento,
+} from '../../domain/documentos/tipos.ts'
 import type { Local } from '../../domain/locales/mapa.ts'
 import type { TrasladoDeGuia } from '../../domain/guia/tipos.ts'
+import type { DesgloseTributario } from '../../domain/sire/desglose.ts'
 import type { ClaseDeFallo, RastroDelProveedor } from '../proveedor/interfaz.ts'
 
 /**
@@ -77,6 +81,8 @@ export interface Comprobante {
   readonly cliente: ClienteDelComprobante | null
   readonly lineas: readonly LineaDelComprobante[]
   readonly total: number
+  /** Desglose del emisor. Ausente en el historial y cuando el XML no se pudo leer. */
+  readonly desglose?: DesgloseTributario | null
   readonly condicionPago: {
     readonly tipo: 'contado' | 'credito'
     readonly fechaVencimiento: string | null
@@ -211,6 +217,8 @@ export interface TransaccionDeEmision {
 export interface CambiosDelComprobante {
   readonly estado?: EstadoDeComprobante
   readonly numero?: number
+  readonly cliente?: Comprobante['cliente']
+  readonly desglose?: DesgloseTributario | null
   readonly proveedor?: DatosDelProveedor
   readonly contacto?: Comprobante['contacto']
   readonly anulacion?: Comprobante['anulacion']
