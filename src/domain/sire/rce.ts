@@ -77,12 +77,38 @@ export function parsearLineaRce(linea: string, numeroDeLinea: number): FilaRce {
 }
 
 export function parsearTextoRce(texto: string): readonly FilaRce[] {
+  const { filas, rechazadas } = clasificarTextoRce(texto)
+  if (rechazadas.length > 0) {
+    throw new Error(rechazadas[0]?.motivo ?? 'línea no interpretable')
+  }
+  return filas
+}
+
+export interface LineaRechazada {
+  readonly linea: number
+  readonly motivo: string
+}
+
+/** Conserva las filas válidas y anota las que no se pueden leer. */
+export function clasificarTextoRce(texto: string): {
+  filas: FilaRce[]
+  rechazadas: LineaRechazada[]
+} {
   const filas: FilaRce[] = []
+  const rechazadas: LineaRechazada[] = []
   const lineas = texto.split(/\r?\n/)
   for (let i = 0; i < lineas.length; i++) {
     const limpia = (lineas[i] ?? '').trim()
     if (limpia === '' || limpia.startsWith('#')) continue
-    filas.push(parsearLineaRce(limpia, i + 1))
+    try {
+      filas.push(parsearLineaRce(limpia, i + 1))
+    } catch (error) {
+      rechazadas.push({
+        linea: i + 1,
+        motivo:
+          error instanceof Error ? error.message : 'línea no interpretable',
+      })
+    }
   }
-  return filas
+  return { filas, rechazadas }
 }

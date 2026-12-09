@@ -123,4 +123,13 @@ describe('cliente SIRE', () => {
     ).rejects.toThrow('credenciales inválidas o revocadas')
     expect(sleepsDe401).toEqual([])
   })
+
+  it('si SUNAT no responde, dice que se puede volver a pedir', async () => {
+    const fetchCaido: typeof fetch = async () => {
+      throw new Error('red')
+    }
+    await expect(cliente(fetchCaido).descargarRvie('202603')).rejects.toThrow(
+      'SUNAT no respondió la propuesta. Se puede volver a pedir más tarde.',
+    )
+  })
 })

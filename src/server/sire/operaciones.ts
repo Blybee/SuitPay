@@ -18,7 +18,7 @@ import type {
   ProveedorLocal,
 } from '../../domain/sire/cruce.ts'
 import { fechaSunat, periodoSunat } from '../../domain/sire/fechas.ts'
-import { parsearTextoRce } from '../../domain/sire/rce.ts'
+import { clasificarTextoRce, parsearTextoRce } from '../../domain/sire/rce.ts'
 import type { FilaRce } from '../../domain/sire/rce.ts'
 import {
   lineaRvieDeComprobante,
@@ -62,6 +62,7 @@ export interface ResultadoDeImportacion {
   readonly pendiente: boolean
   readonly ticket: string | null
   readonly avisos: readonly AvisoDeCruce[]
+  readonly rechazadas: readonly { linea: number; motivo: string }[]
 }
 
 export interface ExportacionRvie {
@@ -134,8 +135,16 @@ export async function importarRceDesdeTexto(opciones: {
   base?: Firestore
 }): Promise<ResultadoDeImportacion> {
   exigirPeriodo(opciones.periodo)
-  const filas = interpretar(() => parsearTextoRce(opciones.texto))
-  return persistirRce(opciones, filas, 'archivo', null, false) // pragma: allowlist secret
+  const clasificado = clasificarTextoRce(opciones.texto)
+  if (clasificado.filas.length === 0) fallar('propuesta_no_interpretable')
+  const resultado = await persistirRce(
+    opciones,
+    clasificado.filas,
+    'archivo',
+    null,
+    false, // pragma: allowlist secret
+  )
+  return { ...resultado, rechazadas: clasificado.rechazadas }
 }
 
 export async function importarRvieDesdeApi(opciones: {
@@ -366,7 +375,7 @@ async function persistirRvie(
   const avisos = pendiente
     ? []
     : cruzarRvie({ periodo: opciones.periodo, propuesta: filas, locales })
-  return { filas: filas.length, pendiente, ticket, avisos }
+  return { filas: filas.length, pendiente, ticket, avisos, rechazadas: [] }
 }
 
 async function persistirRce(
@@ -393,7 +402,7 @@ async function persistirRce(
   const avisos = pendiente
     ? []
     : cruzarRce({ periodo: opciones.periodo, propuesta: filas, proveedores })
-  return { filas: filas.length, pendiente, ticket, avisos }
+  return { filas: filas.length, pendiente, ticket, avisos, rechazadas: [] }
 }
 
 async function clienteConCredenciales(base: Firestore): Promise<ClienteSire> {

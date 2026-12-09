@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cruzarRce } from '#/domain/sire/cruce.ts'
-import { parsearLineaRce } from '#/domain/sire/rce.ts'
+import { clasificarTextoRce, parsearLineaRce } from '#/domain/sire/rce.ts'
 
 function lineaRce(): string {
   const campos = Array.from({ length: 26 }, () => '')
@@ -33,6 +33,16 @@ describe('propuesta RCE', () => {
     expect(fila.totalCentimos).toBe(14_210)
     expect(fila.numero).toBe('88')
     expect(fila.numeroDocumentoProveedor).toBe('20100070970')
+  })
+
+  it('conserva las filas válidas y anota la que no se puede leer', () => {
+    const texto = `${lineaRce()}\nesto-no-es-una-fila\n`
+    const { filas, rechazadas } = clasificarTextoRce(texto)
+    expect(filas).toHaveLength(1)
+    expect(filas[0]?.numero).toBe('88')
+    expect(rechazadas).toHaveLength(1)
+    expect(rechazadas[0]?.linea).toBe(2)
+    expect(rechazadas[0]?.motivo).toContain('se esperaban al menos 25 campos')
   })
 
   it('avisa que la factura no está en SuitPay y que el proveedor no cuadra', () => {

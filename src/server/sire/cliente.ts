@@ -330,11 +330,16 @@ export class ClienteSire {
       username: `${credenciales.ruc}${credenciales.usuarioSol}`,
       password: credenciales.claveSol,
     })
-    const respuesta = await this.deps.fetch(urlToken(credenciales.clientId), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: cuerpo,
-    })
+    let respuesta: Response
+    try {
+      respuesta = await this.deps.fetch(urlToken(credenciales.clientId), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: cuerpo,
+      })
+    } catch {
+      fallar('sire_no_disponible')
+    }
     if (respuesta.status === 400 || respuesta.status === 401) {
       fallar('credenciales_sire_invalidas')
     }
