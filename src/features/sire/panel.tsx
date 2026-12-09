@@ -543,7 +543,8 @@ function Credenciales({
           : 'Sin credenciales.'}
       </p>
       <p className="text-sm text-desvaida">
-        La primera Clave SOL real exige confirmar la región del secreto
+        En SOL, la URI es «MIGE RCE y RVIE - SIRE» y el alcance es Desktop. La
+        primera Clave SOL real exige confirmar la región del secreto
         SUITPAY_SOL_SIRE (fuera de Perú es un flujo transfronterizo, Ley 29733)
         y que los Data Access audit logs de Secret Manager estén activos.
         SuitPay no crea ese secreto.

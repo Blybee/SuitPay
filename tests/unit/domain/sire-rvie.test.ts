@@ -54,21 +54,36 @@ describe('archivo RVIE', () => {
     expect(campos[32]).toBe('')
   })
 
-  it('no manda documento en una boleta eventual menor a 700 soles', () => {
+  it('conserva el documento de una boleta electrónica menor a 700 soles', () => {
     const campos = lineaRvieDeComprobante(
       comprobante({
         tipo: 'boleta',
         serie: 'B001',
         numero: 4,
+        tipoDocumentoCliente: 'DNI',
+        numeroDocumentoCliente: '45678901',
+        nombreCliente: 'PEREZ ANA',
+        eventual: false, // pragma: allowlist secret
+        desglose: { ...DESGLOSE_NO_ES_DIECIOCHO, totalCentimos: 5_000 },
+      }),
+    ).split('|')
+    expect(campos[6]).toBe('03')
+    expect(campos[10]).toBe('1')
+    expect(campos[11]).toBe('45678901')
+    expect(campos[12]).toBe('PEREZ ANA')
+  })
+
+  it('no vuelca el relleno CLIENTE VARIOS como nombre', () => {
+    const campos = lineaRvieDeComprobante(
+      comprobante({
         tipoDocumentoCliente: 'SIN_DOCUMENTO',
         numeroDocumentoCliente: '00000000',
         nombreCliente: 'CLIENTE VARIOS',
         eventual: true,
-        desglose: { ...DESGLOSE_NO_ES_DIECIOCHO, totalCentimos: 5_000 },
       }),
     ).split('|')
-    expect(campos[10]).toBe('')
-    expect(campos[11]).toBe('')
+    expect(campos[10]).toBe('0')
+    expect(campos[11]).toBe('00000000')
     expect(campos[12]).toBe('')
   })
 

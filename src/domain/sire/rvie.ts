@@ -65,7 +65,6 @@ export interface ComprobanteParaRvie {
 }
 
 const CAMPOS_DEL_GENERADOR = 33
-const UMBRAL_BOLETA_SIN_IDENTIDAD_CENTIMOS = 70_000
 
 function monto(texto: string, linea: number, campo: number): number {
   const valor = centimosDeMontoSunat(texto)
@@ -141,31 +140,24 @@ export function parsearTextoRvie(texto: string): readonly FilaRvie[] {
   return filas
 }
 
+/**
+ * SuitPay emite electrónicos. La nota 5 del Anexo III de la RS 000138-2023
+ * limita la excepción de identidad (boleta menor a S/ 700, valor 0 no
+ * aceptado) a los comprobantes físicos, así que aquí no se vacían los
+ * campos 11 y 12 por el monto. «CLIENTE VARIOS» es el relleno del emisor,
+ * no un nombre del comprobante: el campo 13 queda vacío.
+ */
 function identidadParaElTxt(comprobante: ComprobanteParaRvie): {
   tipo: string
   numero: string
   nombre: string
 } {
-  const boletaPequena =
-    comprobante.tipo === 'boleta' &&
-    comprobante.desglose.totalCentimos < UMBRAL_BOLETA_SIN_IDENTIDAD_CENTIMOS
-  const sinDocumento =
-    comprobante.tipoDocumentoCliente === null ||
-    comprobante.tipoDocumentoCliente === 'SIN_DOCUMENTO' ||
-    comprobante.numeroDocumentoCliente === '00000000'
-  if (boletaPequena && (comprobante.eventual || sinDocumento)) {
-    const nombre = comprobante.nombreCliente?.trim() ?? ''
-    return {
-      tipo: '',
-      numero: '',
-      nombre: nombre === 'CLIENTE VARIOS' ? '' : nombre,
-    }
-  }
+  const nombre = comprobante.nombreCliente?.trim() ?? ''
   const tipo = codigoIdentidadSunat(comprobante.tipoDocumentoCliente ?? '')
   return {
     tipo: tipo ?? '',
     numero: comprobante.numeroDocumentoCliente ?? '',
-    nombre: comprobante.nombreCliente ?? '',
+    nombre: nombre === 'CLIENTE VARIOS' ? '' : nombre,
   }
 }
 
