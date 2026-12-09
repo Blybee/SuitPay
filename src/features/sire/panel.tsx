@@ -238,7 +238,6 @@ export function PanelSire() {
   const [rechazadas, setRechazadas] = useState<
     readonly { linea: number; motivo: string }[]
   >([])
-  const [confirmarTicket, setConfirmarTicket] = useState(false) // pragma: allowlist secret
   const [proveedor, setProveedor] = useState<{
     ruc: string
     razon: string
@@ -849,38 +848,6 @@ export function PanelSire() {
           />
         ) : null}
       </div>
-
-      <Modal
-        abierta={confirmarTicket}
-        alCambiar={setConfirmarTicket}
-        titulo="Ya hay un ticket pendiente"
-        descripcion="Pedir otro puede duplicar el proceso. Consultar el ticket pendiente trae el mismo archivo."
-        pie={
-          <>
-            <Boton
-              variante="secundario"
-              tamano="compacto"
-              onClick={() => setConfirmarTicket(false)} // pragma: allowlist secret
-            >
-              Cancelar
-            </Boton>
-            <Boton
-              variante="principal"
-              tamano="compacto"
-              onClick={() => {
-                setConfirmarTicket(false) // pragma: allowlist secret
-                void pedirASunat(libroActivo)
-              }}
-            >
-              Pedir otro
-            </Boton>
-          </>
-        }
-      >
-        <p className="text-sm text-tinta">
-          El ticket {estado.ticket ?? ''} sigue en curso.
-        </p>
-      </Modal>
 
       <Modal
         abierta={proveedor !== null}
