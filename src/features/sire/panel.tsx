@@ -12,10 +12,12 @@ import { Modal } from '../../ui/componentes/Modal.tsx'
 import { claveComprobante, coincideBusqueda } from './busqueda.ts'
 import { clasesDeControl, presentacionDeError } from './errores-ui.ts'
 import {
+  cierreDeCruce,
   contarDiferencias,
   fechaLima,
   fraseComprobantes,
   fraseConDiferencias,
+  fraseDeLaPestana,
   fraseFaltanEnSunat,
 } from './resumen.ts'
 import {
@@ -154,12 +156,6 @@ function leer(fila: Record<string, unknown>, campo: string): string {
 function totalDe(fila: Record<string, unknown>): number {
   const valor = fila['totalCentimos']
   return typeof valor === 'number' ? valor : 0
-}
-
-function fraseDiferencias(cantidad: number): string {
-  if (cantidad === 0) return 'Sin diferencias'
-  if (cantidad === 1) return '1 diferencia'
-  return `${cantidad} diferencias`
 }
 
 function esDeCredenciales(mensaje: string): boolean {
@@ -444,12 +440,15 @@ export function PanelSire() {
       valor.rechazadas.length > 0
         ? ` ${valor.rechazadas.length} líneas rechazadas.`
         : ''
-    const diferenciasAhora = agruparAvisos(valor.avisos).length
+    const cierre = cierreDeCruce(
+      valor.comprobantes,
+      agruparAvisos(valor.avisos),
+    )
     mostrar({
       tono: valor.pendiente ? 'info' : 'exito',
       mensaje: valor.pendiente
         ? 'SUNAT todavía arma el archivo. Consulta el mismo ticket.'
-        : `Se cruzaron ${valor.filas} comprobantes. ${fraseDiferencias(diferenciasAhora)}.${extra}`,
+        : `Se cruzaron ${valor.filas} comprobantes. ${cierre}${extra}`,
     })
     setRecarga((n) => n + 1)
   }
@@ -461,12 +460,15 @@ export function PanelSire() {
         : pedirRceFn({ data: { periodo } }),
     )
     if (valor === null) return
-    const diferenciasAhora = agruparAvisos(valor.avisos).length
+    const cierre = cierreDeCruce(
+      valor.comprobantes,
+      agruparAvisos(valor.avisos),
+    )
     mostrar({
       tono: valor.pendiente ? 'info' : 'exito',
       mensaje: valor.pendiente
         ? 'La propuesta sigue en proceso. Consulta el mismo ticket, sin pedir otro.'
-        : `Propuesta importada. ${fraseDiferencias(diferenciasAhora)}.`,
+        : `Propuesta importada. ${cierre}`,
     })
     setRecarga((n) => n + 1)
   }
@@ -482,7 +484,7 @@ export function PanelSire() {
       tono: valor.pendiente ? 'info' : 'exito',
       mensaje: valor.pendiente
         ? 'SUNAT todavía no terminó ese ticket.'
-        : `Ticket listo. ${fraseDiferencias(agruparAvisos(valor.avisos).length)}.`,
+        : `Ticket listo. ${cierreDeCruce(valor.comprobantes, agruparAvisos(valor.avisos))}`,
     })
     setRecarga((n) => n + 1)
   }
@@ -557,15 +559,16 @@ export function PanelSire() {
   const accionesBloqueadas = !periodoValido || ocupado
 
   return (
-    <div className="flex min-h-full flex-col gap-3 px-6 py-4">
+    <div className="flex min-h-full flex-col gap-3 px-2 py-4 sm:px-6">
       <CabeceraAdmin
         titulo="SIRE"
         descripcion="Cruza la propuesta de SUNAT con lo emitido aquí. SuitPay no declara ni sube el registro."
+        claseDescripcion="hidden text-cuerpo text-desvaida sm:block"
       />
       <div
         role="tablist"
         aria-label="Secciones SIRE"
-        className="flex flex-wrap gap-1"
+        className="flex min-w-0 max-w-full flex-nowrap gap-0.5 overflow-x-auto sm:flex-wrap sm:gap-1 sm:overflow-visible"
       >
         {PESTANAS.map((item) => {
           const seleccionada = pestana === item.id
@@ -582,7 +585,7 @@ export function PanelSire() {
               aria-controls={`panel-${item.id}`}
               aria-label={item.nombre}
               tabIndex={seleccionada ? 0 : -1}
-              className={`h-9 rounded-full border px-3 text-sm font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
+              className={`h-9 shrink-0 rounded-full border px-1 text-xs font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 sm:px-3 sm:text-sm ${
                 seleccionada
                   ? 'border-tinta bg-tinta text-papel'
                   : 'border-borde bg-mesa text-desvaida'
@@ -746,7 +749,7 @@ export function PanelSire() {
                   title="Agregar proveedor"
                   onClick={() => setProveedor({ ruc: '', razon: '' })}
                 >
-                  Proveedor
+                  + Proveedor
                 </Boton>
               )}
               {estado.ticket !== null ? (
@@ -763,24 +766,20 @@ export function PanelSire() {
                   Consultar ticket
                 </Boton>
               ) : null}
-              <Boton
-                variante={estado.pendiente ? 'secundario' : 'principal'}
-                tamano="compacto"
-                disabled={accionesBloqueadas}
-                aria-busy={accion === 'pedir'}
-                onClick={() => {
-                  if (estado.pendiente) {
-                    setConfirmarTicket(true) // pragma: allowlist secret
-                    return
-                  }
-                  void pedirASunat(libroActivo)
-                }}
-              >
-                {accion === 'pedir' ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                ) : null}
-                Pedir a SUNAT
-              </Boton>
+              {estado.pendiente ? null : (
+                <Boton
+                  variante="principal"
+                  tamano="compacto"
+                  disabled={accionesBloqueadas}
+                  aria-busy={accion === 'pedir'}
+                  onClick={() => void pedirASunat(libroActivo)}
+                >
+                  {accion === 'pedir' ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : null}
+                  Pedir a SUNAT
+                </Boton>
+              )}
             </div>
           ) : null}
         </div>
@@ -996,12 +995,12 @@ function Libro({
             total: estado.filas.length,
           })}
         </p>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
           {cuentas.conChip > 0 ? (
             <button
               type="button"
               aria-pressed={soloDiferencias}
-              className={`rounded-full border px-3 py-0.5 font-bold transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
+              className={`rounded-full border px-3 py-0.5 font-bold whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
                 soloDiferencias
                   ? 'border-tinta bg-tinta text-papel'
                   : 'border-borde text-tinta'
@@ -1014,7 +1013,7 @@ function Libro({
           {cuentas.faltanEnSunat > 0 ? (
             <button
               type="button"
-              className="font-bold text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+              className="font-bold whitespace-nowrap text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
               onClick={onVerDiferencias}
             >
               {fraseFaltanEnSunat(cuentas.faltanEnSunat)}
@@ -1245,7 +1244,7 @@ function ListaDeDiferencias({
           ? '—'
           : filtrados.length !== avisos.length
             ? `${filtrados.length} de ${avisos.length} diferencias`
-            : fraseDiferencias(avisos.length)}
+            : fraseDeLaPestana(avisos)}
       </p>
       {error !== null ? (
         <BandaDeError
@@ -1271,7 +1270,7 @@ function ListaDeDiferencias({
             ))}
           </ul>
           <div
-            className="hidden lg:grid lg:grid-cols-[7rem_11rem_8rem_minmax(0,1fr)_minmax(0,14rem)] lg:gap-x-3"
+            className="hidden lg:grid lg:grid-cols-[7rem_11rem_8rem_minmax(0,1fr)_minmax(0,2fr)] lg:gap-x-3"
             role="table"
             aria-label="Diferencias"
           >
@@ -1321,19 +1320,31 @@ function ListaDeDiferencias({
                     >
                       {aviso.sunat}
                     </span>
-                    <span
-                      role="cell"
-                      className="min-w-0 truncate text-tinta"
-                      title={aviso.suitpay}
-                    >
-                      {aviso.suitpay}
-                    </span>
-                    <span
-                      role="cell"
-                      className={`min-w-0 text-right tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}
-                    >
-                      {textoDeDiferencia(aviso)}
-                    </span>
+                    {aviso.codigo === 'solo_sunat' ||
+                    aviso.codigo === 'solo_suitpay' ? (
+                      <span
+                        role="cell"
+                        className="col-span-2 min-w-0 text-left"
+                      >
+                        {textoSinComprobante(aviso)}
+                      </span>
+                    ) : (
+                      <>
+                        <span
+                          role="cell"
+                          className="min-w-0 truncate text-tinta"
+                          title={aviso.suitpay}
+                        >
+                          {aviso.suitpay}
+                        </span>
+                        <span
+                          role="cell"
+                          className={`min-w-0 text-right tabular-nums ${rojo ? 'text-aviso' : 'text-tinta'}`}
+                        >
+                          {textoDeDiferencia(aviso)}
+                        </span>
+                      </>
+                    )}
                     {aviso.documento !== '' ? (
                       <button
                         type="button"

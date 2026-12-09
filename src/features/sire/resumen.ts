@@ -21,6 +21,42 @@ export function fraseFaltanEnSunat(cantidad: number): string {
   return `y ${cantidad} que faltan en SUNAT`
 }
 
+function faltanSinConjuncion(cantidad: number): string {
+  if (cantidad === 1) return '1 que falta en SUNAT'
+  return `${cantidad} que faltan en SUNAT`
+}
+
+/**
+ * La misma cuenta que el filtro del libro.
+ * Con los dos tipos lleva «y»; con uno solo, no.
+ */
+export function cierreDeCruce(
+  filas: readonly { serie: string; numero: string }[],
+  avisos: readonly { serie: string; numero: string; codigo: string }[],
+): string {
+  const cuentas = contarDiferencias(filas, avisos)
+  if (cuentas.conChip === 0 && cuentas.faltanEnSunat === 0) {
+    return 'Sin diferencias.'
+  }
+  if (cuentas.conChip > 0 && cuentas.faltanEnSunat > 0) {
+    return `${fraseConDiferencias(cuentas.conChip)} ${fraseFaltanEnSunat(cuentas.faltanEnSunat)}.`
+  }
+  if (cuentas.conChip > 0) return `${fraseConDiferencias(cuentas.conChip)}.`
+  return `${faltanSinConjuncion(cuentas.faltanEnSunat)}.`
+}
+
+export function fraseDeLaPestana(
+  avisos: readonly { serie: string; numero: string }[],
+): string {
+  if (avisos.length === 0) return 'Sin diferencias'
+  const comprobantes = new Set(
+    avisos.map((aviso) => claveComprobante(aviso.serie, aviso.numero)),
+  ).size
+  const diferencias =
+    avisos.length === 1 ? '1 diferencia' : `${avisos.length} diferencias`
+  return `${diferencias} en ${fraseComprobantes(comprobantes)}`
+}
+
 export function fechaLima(iso: string | null): string {
   if (iso === null || iso === '') return ''
   const fecha = new Date(iso)

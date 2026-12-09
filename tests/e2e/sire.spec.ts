@@ -116,7 +116,7 @@ test('un cruce con diferencias muestra los avisos', async ({ page }) => {
   })
   await expect(page.getByText(/Se cruzaron/)).toBeVisible({ timeout: 20_000 })
   await expect(
-    page.getByRole('button', { name: /con diferencias/ }),
+    page.getByRole('button', { name: /^\d+ con diferencias?$/ }),
   ).toBeVisible()
   await page.getByLabel('Buscar').fill('serie')
   await expect(page.getByText(/0 de \d+ comprobantes/)).toBeVisible()

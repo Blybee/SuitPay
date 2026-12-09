@@ -10,18 +10,17 @@ import {
 } from '../tests/e2e/ayudas-sesion.ts'
 
 /**
- * Kit de capturas de la ronda 3. No corre en CI: vive fuera de tests/e2e.
+ * Kit de capturas de la ronda 4. No corre en CI: vive fuera de tests/e2e.
  * CAPTURAR_SIRE_UI=1 npx playwright test --config playwright.capturas.config.ts --project=escritorio --workers=1
  *
  * Los TXT llevan la marca «DATOS DE EJEMPLO». No son propuestas reales.
  * «Pedir a SUNAT» se aborta en el navegador: no sale ninguna petición.
  */
 
-const CARPETA = '/cursor/stores/self/sire-ui-review-r3'
+const CARPETA = '/cursor/stores/self/sire-ui-review-r4'
 const ANCHOS = [
   { ancho: 1280, alto: 720 },
   { ancho: 1366, alto: 768 },
-  { ancho: 1440, alto: 900 },
   { ancho: 768, alto: 1024 },
   { ancho: 390, alto: 844 },
 ] as const
@@ -195,10 +194,16 @@ test('captura el panel SIRE en los anchos de tienda', async ({
 
     await subir(page, ventasConDiferencias)
     await expect(
-      page.getByRole('button', { name: /con diferencias/ }),
+      page
+        .getByText(/Se cruzaron \d+ comprobantes\. \d+ con diferencias/)
+        .first(),
     ).toBeVisible({ timeout: 20_000 })
+    await expect(
+      page.getByRole('button', { name: /^\d+ con diferencias?$/ }),
+    ).toBeVisible({ timeout: 20_000 })
+    alturas[`ventas-dif-${vista.ancho}`] = await altoCabecera(page)
     await disparar(page, vista.ancho, 'ventas-diferencias')
-    await page.getByRole('button', { name: /con diferencias/ }).click()
+    await page.getByRole('button', { name: /^\d+ con diferencias?$/ }).click()
     await expect(page.getByText('F001-2', { exact: true })).toHaveCount(0) // pragma: allowlist secret
     await expect(page.locator(':text-is("F001-900"):visible')).toHaveCount(1)
     await expect(
@@ -314,6 +319,7 @@ async function disparar(
   ancho: number,
   nombre: string,
 ): Promise<void> {
+  await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(600)
   const desborde = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
@@ -726,36 +732,29 @@ async function sembrarMesLargo(): Promise<void> {
 function leeme(alturas: Record<string, number>): string {
   const linea = (clave: string) =>
     alturas[clave] === undefined ? 'sin medir' : `${alturas[clave]} px`
-  return `# SIRE · capturas ronda 3
+  return `# SIRE · capturas ronda 4
 
 Datos de ejemplo. Ninguna captura llama a SUNAT: «Pedir a SUNAT» se aborta en el navegador.
 Cada archivo es \`<estado>-<ancho>.png\`. Página completa, animaciones en el estado final (\`animations: 'disabled'\`) y 600 ms de espera. Antes de abrir el scroll se comprueba \`scrollWidth <= innerWidth\`.
-El diálogo de reemplazo también está en \`credenciales-confirmar-dialogo-<ancho>.png\` porque la página completa aplana el \`<dialog>\` nativo.
 
-Alto de cabecera (borde superior de \`main\` hasta la primera fila). Antes, medido por Nova en la ronda 2: Ventas 1280 ≈ 297 px, Compras 1280 ≈ 350 px.
+Alto de cabecera (borde superior de \`main\` hasta la primera fila). En la ronda 3, Ventas con datos a 390 medía 486 px y, con diferencias, Nova midió 521 px.
 
-| Libro | 1280 | 1366 | 1440 | 768 | 390 |
-| --- | --- | --- | --- | --- | --- |
-| Ventas | ${linea('ventas-1280')} | ${linea('ventas-1366')} | ${linea('ventas-1440')} | ${linea('ventas-768')} | ${linea('ventas-390')} |
-| Compras | ${linea('compras-1280')} | ${linea('compras-1366')} | ${linea('compras-1440')} | ${linea('compras-768')} | ${linea('compras-390')} |
+| Libro | 1280 | 1366 | 768 | 390 |
+| --- | --- | --- | --- | --- |
+| Ventas | ${linea('ventas-1280')} | ${linea('ventas-1366')} | ${linea('ventas-768')} | ${linea('ventas-390')} |
+| Ventas con diferencias | ${linea('ventas-dif-1280')} | ${linea('ventas-dif-1366')} | ${linea('ventas-dif-768')} | ${linea('ventas-dif-390')} |
+| Compras | ${linea('compras-1280')} | ${linea('compras-1366')} | ${linea('compras-768')} | ${linea('compras-390')} |
 
 | Punto | Qué cambió | Archivo | Captura |
 | --- | --- | --- | --- |
-| N1 | Bajo \`lg\`, Diferencias es una tarjeta de dos líneas: comprobante y chip arriba; SUNAT, SuitPay y Dif. abajo, cada cifra con etiqueta \`text-xs\` | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-768.png\`, \`avisos-con-datos-390.png\` |
-| N2 | Cabecera y filas comparten una plantilla con subgrid. Estado queda en 11rem: en 9.5rem el chip «Falta en SuitPay» se montaba sobre el total | \`src/features/sire/panel.tsx\` | \`ventas-filtro-1280.png\`, \`ventas-con-datos-1280.png\`, \`compras-con-datos-1366.png\` |
-| N3 | Una línea «Último cruce …», el filtro a la derecha. Sin «Ver diferencias» ni el conteo repetido. El botón visible dice «Proveedor» | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\`, \`compras-con-datos-1280.png\` |
-| N4 | El contador cuenta filas con chip, y «y N que faltan en SUNAT» abre Diferencias | \`src/features/sire/resumen.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-diferencias-1280.png\`, \`ventas-filtro-1280.png\` |
-| N5 | Periodo no se muestra en Credenciales | \`src/features/sire/panel.tsx\` | \`credenciales-sin-configurar-1280.png\`, \`credenciales-configurada-390.png\` |
-| N6 | Si la lectura falla queda solo la banda. El borde del campo con error es \`border-aviso\`, sin el gris debajo. El error de validación no se repite en un alert | \`src/features/sire/errores-ui.ts\`, \`src/features/sire/panel.tsx\` | \`credenciales-error-lectura-1280.png\`, \`credenciales-validacion-1280.png\` |
-| N7 | \`accion !== null\` cuenta como carga: esqueleto, sin el vacío, filas atenuadas | \`src/features/sire/panel.tsx\` | \`ventas-cargando-1280.png\`, \`compras-importando-1280.png\` |
-| N8 | «1 comprobante». «a. m.» con espacio de no separación y sin punto doble | \`src/features/sire/resumen.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-ticket-1280.png\`, \`credenciales-confirmar-dialogo-1280.png\` |
-| N9 | El hub dice «diferencias», igual que la pestaña | \`src/routes/administracion/index.tsx\` | \`menu-admin-1280.png\` |
-| N10 | El error de credenciales lleva a Credenciales como acción principal. El párrafo largo queda en \`details\`. La banda genérica es la captura; el párrafo corto y el detalle los afirma el test de dominio, porque el kit no dispara \`secreto_sol_no_provisionado\` | \`src/features/sire/errores-ui.ts\`, \`src/features/sire/panel.tsx\` | \`ventas-error-sunat-1280.png\` |
-| N11 | La tabla usa \`rowgroup\` entre la tabla y las filas. El nombre de la lista estrecha está en el \`ul\`, que ya es una lista | \`src/features/sire/panel.tsx\` | \`ventas-con-datos-1280.png\`, \`ventas-con-datos-390.png\` |
-| N12 | \`accept\` vuelve a incluir \`.zip\`. El ZIP se abre en el servidor con \`textoDeZip\`, el mismo que usa la descarga. El lector de campos del TXT no cambió | \`src/features/sire/panel.tsx\`, \`src/server/sire/zip.ts\`, \`src/features/sire/sire.funciones.ts\` | \`ventas-vacio-1280.png\` |
-| N13 | A 390, «Libro» y «Tipo» van en la misma línea que su selector | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-390.png\` |
+| P1 | El toast usa el mismo conteo que el filtro: «2 con diferencias y 3 que faltan en SUNAT». La pestaña dice «N diferencias en M comprobantes» | \`src/features/sire/resumen.ts\`, \`src/features/sire/panel.tsx\`, \`src/server/sire/operaciones.ts\` | \`ventas-diferencias-1280.png\`, \`ventas-toast-exito-1280.png\`, \`avisos-con-datos-1280.png\` |
+| P2 | Desde \`lg\`, Diferencia es \`minmax(0,2fr)\`. En \`solo_*\` el texto ocupa SuitPay y Diferencia, a la izquierda y sin repetir la serie | \`src/features/sire/panel.tsx\` | \`avisos-con-datos-1280.png\`, \`avisos-con-datos-1366.png\` |
+| P3 | Bajo \`sm\` se oculta la descripción y las pestañas quedan en una fila | \`src/features/sire/panel.tsx\`, \`src/features/administracion/cabecera-admin.tsx\` | \`ventas-diferencias-390.png\`, \`ventas-con-datos-390.png\` |
+| P4 | No se tocó. El toast de Sileo es global | — | \`ventas-diferencias-390.png\` |
+| P5 | Los dos conteos no se parten: \`whitespace-nowrap\` | \`src/features/sire/panel.tsx\` | \`ventas-diferencias-390.png\` |
+| P6 | Con ticket pendiente no se muestra «Pedir a SUNAT», así las acciones caben en una fila | \`src/features/sire/panel.tsx\` | \`ventas-ticket-1280.png\`, \`ventas-ticket-1366.png\` |
+| Proveedor | El botón visible dice «+ Proveedor». El nombre accesible sigue siendo «Agregar proveedor» | \`src/features/sire/panel.tsx\` | \`compras-con-datos-1280.png\` |
 
-M6, el título «Éxito» y el Campo compacto siguen diferidos, como aceptó Nova.
-Anchos: 1280, 1366, 1440, 768 y 390.
+Anchos: 1280, 1366, 768 y 390.
 `
 }

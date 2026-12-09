@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cierreDeCruce,
   contarDiferencias,
   fechaLima,
   fraseComprobantes,
+  fraseDeLaPestana,
   fraseFaltanEnSunat,
+  fraseConDiferencias,
 } from '#/features/sire/resumen.ts'
 import {
   presentacionDeError,
@@ -26,6 +29,40 @@ describe('recuento del cruce', () => {
       conChip: 1,
       faltanEnSunat: 2,
     })
+  })
+
+  it('el toast usa el mismo conteo que el filtro', () => {
+    const filas = [
+      { serie: 'F001', numero: '1' },
+      { serie: 'F001', numero: '900' },
+      { serie: 'F001', numero: '2' },
+    ]
+    const avisos = [
+      { serie: 'F001', numero: '1', codigo: 'igv' },
+      { serie: 'F001', numero: '1', codigo: 'total' },
+      { serie: 'F001', numero: '900', codigo: 'solo_sunat' },
+      { serie: 'B001', numero: '3', codigo: 'solo_suitpay' },
+      { serie: 'F001', numero: '15', codigo: 'solo_suitpay' },
+      { serie: 'F001', numero: '28', codigo: 'solo_suitpay' },
+    ]
+    const cuentas = contarDiferencias(filas, avisos)
+    const toast = cierreDeCruce(filas, avisos)
+    expect(cuentas).toEqual({ conChip: 2, faltanEnSunat: 3 })
+    expect(toast).toBe('2 con diferencias y 3 que faltan en SUNAT.')
+    expect(toast).toContain(fraseConDiferencias(cuentas.conChip))
+    expect(toast).toContain(fraseFaltanEnSunat(cuentas.faltanEnSunat))
+    expect(toast).not.toContain(`${avisos.length} diferencias`)
+    expect(
+      cierreDeCruce([{ serie: 'F001', numero: '1' }], avisos.slice(0, 2)),
+    ).toBe('1 con diferencia.')
+    expect(
+      cierreDeCruce(
+        [],
+        [{ serie: 'B001', numero: '3', codigo: 'solo_suitpay' }],
+      ),
+    ).toBe('1 que falta en SUNAT.')
+    expect(cierreDeCruce(filas, [])).toBe('Sin diferencias.')
+    expect(fraseDeLaPestana(avisos)).toBe('6 diferencias en 5 comprobantes')
   })
 
   it('dice 1 comprobante y no parte a. m.', () => {

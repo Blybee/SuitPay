@@ -59,6 +59,7 @@ export interface VistaDeCredenciales extends EstadoDeCredenciales {
 
 export interface ResultadoDeImportacion {
   readonly filas: number
+  readonly comprobantes: readonly { serie: string; numero: string }[]
   readonly pendiente: boolean
   readonly ticket: string | null
   readonly avisos: readonly AvisoDeCruce[]
@@ -375,7 +376,17 @@ async function persistirRvie(
   const avisos = pendiente
     ? []
     : cruzarRvie({ periodo: opciones.periodo, propuesta: filas, locales })
-  return { filas: filas.length, pendiente, ticket, avisos, rechazadas: [] }
+  return {
+    filas: filas.length,
+    comprobantes: filas.map((fila) => ({
+      serie: fila.serie,
+      numero: fila.numero,
+    })),
+    pendiente,
+    ticket,
+    avisos,
+    rechazadas: [],
+  }
 }
 
 async function persistirRce(
@@ -402,7 +413,17 @@ async function persistirRce(
   const avisos = pendiente
     ? []
     : cruzarRce({ periodo: opciones.periodo, propuesta: filas, proveedores })
-  return { filas: filas.length, pendiente, ticket, avisos, rechazadas: [] }
+  return {
+    filas: filas.length,
+    comprobantes: filas.map((fila) => ({
+      serie: fila.serie,
+      numero: fila.numero,
+    })),
+    pendiente,
+    ticket,
+    avisos,
+    rechazadas: [],
+  }
 }
 
 async function clienteConCredenciales(base: Firestore): Promise<ClienteSire> {
