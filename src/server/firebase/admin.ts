@@ -135,6 +135,11 @@ export const COLECCIONES = {
   tiposDeCambio: 'tiposDeCambio',
   ventasHistoricas: 'ventas_historicas',
   resumenesVentasHistoricas: 'resumenes_ventas_historicas',
+  empresa: 'empresa',
+  proveedores: 'proveedores',
+  sireRvie: 'sire_rvie',
+  sireRce: 'sire_rce',
+  auditoriaSire: 'auditoria_sire',
 } as const
 
 export const DOCUMENTOS = {
