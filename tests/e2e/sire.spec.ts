@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { deleteApp, initializeApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import {
@@ -30,7 +31,7 @@ test('el menú SIRE solo lo ve el administrador', async ({ browser }) => {
   await paginaJefe.goto('/administracion')
   await expect(paginaJefe.getByRole('link', { name: 'SIRE' })).toHaveCount(0)
   await paginaJefe.goto('/administracion/sire')
-  await expect(paginaJefe).toHaveURL(/\/$/)
+  await expect(paginaJefe).toHaveURL(/\/fichaje$/, { timeout: 15_000 })
   await jefe.close()
 
   const admin = await browser.newContext({
@@ -148,6 +149,186 @@ test('un cruce con diferencias muestra los avisos', async ({ page }) => {
     fullPage: true,
   })
 })
+
+test('el vacío no duplica el conteo y Credenciales queda centrada', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await entrarComoAdministradorE2E(page)
+  await page.goto('/administracion/sire')
+  await page.getByLabel('Periodo').fill('2020-01')
+  const vacio = page.getByText('Sube el archivo de propuesta o pídela a SUNAT.')
+  const alertaLectura = page.getByRole('alert')
+  await expect(vacio.or(alertaLectura)).toBeVisible()
+  if (await alertaLectura.isVisible()) {
+    await page.getByRole('button', { name: 'Reintentar' }).click()
+  }
+  await expect(vacio).toBeVisible()
+  await expect(
+    page.getByText(
+      'Cruza la propuesta de SUNAT con lo emitido aquí. SuitPay no declara ni sube el registro.',
+    ),
+  ).toHaveCount(0)
+  const titulo = page.getByRole('heading', { name: 'SIRE', level: 1 })
+  await expect(titulo).toHaveClass(/sr-only/)
+  const cajaTitulo = await titulo.boundingBox()
+  expect(cajaTitulo?.width ?? 99).toBeLessThanOrEqual(1)
+  expect(cajaTitulo?.height ?? 99).toBeLessThanOrEqual(1)
+  await expect(page.getByTestId('conteo')).toHaveCount(0)
+  await expect(page.getByTestId('resumen-cruce')).toHaveCount(0)
+
+  const controles = page.getByTestId('controles-sire')
+  await expect(controles.getByRole('tablist')).toBeVisible()
+  await expect(controles.getByLabel('Periodo')).toBeVisible()
+  await expect(controles.getByLabel('Buscar')).toBeVisible()
+
+  await afirmarMismaFila(page, [
+    page.getByLabel('Periodo'),
+    page.getByLabel('Buscar'),
+    page.getByText('Subir propuesta', { exact: true }),
+    page.getByRole('button', { name: 'Exportar ZIP' }),
+    page.getByRole('button', { name: 'Pedir a SUNAT' }),
+  ])
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await afirmarMismaFila(page, [
+    page.getByLabel('Periodo'),
+    page.getByLabel('Buscar'),
+    page.getByRole('button', { name: 'Pedir a SUNAT' }),
+  ])
+  await afirmarSinDesborde(page)
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.getByRole('tab', { name: 'Compras (RCE)' }).click()
+  await expect(
+    page.getByText('Sube el archivo de propuesta o pídela a SUNAT.'),
+  ).toBeVisible()
+  await expect(page.getByTestId('conteo')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Agregar proveedor' }),
+  ).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Diferencias del cruce' }).click()
+  const diferencias = page.getByRole('region', {
+    name: 'Diferencias del cruce',
+  })
+  await expect(diferencias.getByRole('status')).toHaveText(
+    'Sin diferencias en este periodo.',
+  )
+  await expect(page.getByText('Sin diferencias', { exact: true })).toHaveCount(
+    0,
+  )
+  await expect(page.getByTestId('conteo')).toHaveCount(0)
+  await afirmarMismaFila(page, [
+    page.getByLabel('Periodo'),
+    page.getByLabel('Libro'),
+    page.getByLabel('Tipo de aviso'),
+    page.getByLabel('Buscar'),
+  ])
+
+  await page.getByRole('tab', { name: 'Credenciales SOL' }).click()
+  const credenciales = page.getByRole('region', { name: 'Credenciales SOL' })
+  await expect(page.getByTestId('estado-credenciales')).toBeVisible()
+  await expect(credenciales.getByRole('alert')).toHaveCount(0)
+  await expect(controles.getByRole('tablist')).toBeVisible()
+  await expect(controles.getByLabel('Periodo')).toHaveCount(0)
+  const superficie = page.getByTestId('superficie-credenciales')
+  await expect(superficie.getByLabel('Usuario SOL')).toBeVisible()
+  await expect(superficie.getByText(/En SOL, la URI es/)).toBeVisible()
+  await afirmarCentrada(
+    page,
+    page.getByRole('region', { name: 'Credenciales SOL' }),
+  )
+
+  await page.route('**/_serverFn/**', async (ruta) => {
+    const id = ruta.request().url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
+    let nombre = ''
+    try {
+      nombre = Buffer.from(decodeURIComponent(id), 'base64').toString('utf8')
+    } catch {
+      nombre = ''
+    }
+    if (nombre.includes('verCredencialesSireFn')) {
+      await ruta.abort('failed')
+      return
+    }
+    await ruta.continue()
+  })
+  await page.reload()
+  await page.getByRole('tab', { name: 'Credenciales SOL' }).click()
+  const alerta = page.getByRole('alert')
+  await expect(alerta).toContainText('No se pudieron leer las credenciales')
+  await expect(alerta.getByRole('button', { name: 'Reintentar' })).toBeVisible()
+  await afirmarCentrada(
+    page,
+    page.getByRole('region', { name: 'Credenciales SOL' }),
+  )
+  await afirmarCentrada(page, alerta)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await afirmarSinDesborde(page)
+  await afirmarTablistCabe(page)
+  await page.getByRole('tab', { name: 'Ventas (RVIE)' }).click()
+  await afirmarTablistCabe(page)
+})
+
+async function afirmarMismaFila(
+  page: Page,
+  controles: readonly Locator[],
+): Promise<void> {
+  const alturas: number[] = []
+  for (const control of controles) {
+    const caja = await control.boundingBox()
+    expect(caja).not.toBeNull()
+    alturas.push(caja?.y ?? 0)
+  }
+  expect(Math.max(...alturas) - Math.min(...alturas)).toBeLessThan(16)
+  await afirmarSinDesborde(page)
+}
+
+async function afirmarTablistCabe(page: Page): Promise<void> {
+  const tablist = page.getByRole('tablist', { name: 'Secciones SIRE' })
+  const medida = await tablist.evaluate((nodo) => ({
+    scroll: nodo.scrollWidth,
+    client: nodo.clientWidth,
+  }))
+  expect(
+    medida.scroll,
+    `tablist recortado: scrollWidth ${medida.scroll} > clientWidth ${medida.client}`,
+  ).toBeLessThanOrEqual(medida.client)
+  const caja = await tablist.boundingBox()
+  expect(caja).not.toBeNull()
+  for (const nombre of [
+    'Ventas (RVIE)',
+    'Compras (RCE)',
+    'Diferencias del cruce',
+    'Credenciales SOL',
+  ]) {
+    const tab = await page.getByRole('tab', { name: nombre }).boundingBox()
+    expect(tab).not.toBeNull()
+    if (caja === null || tab === null) return
+    expect(tab.x).toBeGreaterThanOrEqual(caja.x - 1)
+    expect(tab.x + tab.width).toBeLessThanOrEqual(caja.x + caja.width + 1)
+  }
+}
+
+async function afirmarSinDesborde(page: Page): Promise<void> {
+  const medida = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }))
+  expect(medida.scroll).toBeLessThanOrEqual(medida.inner)
+}
+
+async function afirmarCentrada(page: Page, objetivo: Locator): Promise<void> {
+  const caja = await objetivo.boundingBox()
+  const fondo = await page.locator('main').boundingBox()
+  expect(caja).not.toBeNull()
+  expect(fondo).not.toBeNull()
+  if (caja === null || fondo === null) return
+  const centro = caja.x + caja.width / 2
+  const centroFondo = fondo.x + fondo.width / 2
+  expect(Math.abs(centro - centroFondo)).toBeLessThan(12)
+  expect(caja.width).toBeLessThanOrEqual(576 + 2)
+}
 
 async function sembrarComprobantesDeEjemplo(): Promise<void> {
   process.env['FIRESTORE_EMULATOR_HOST'] = '127.0.0.1:8080'
