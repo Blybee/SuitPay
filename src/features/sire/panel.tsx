@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { BadgeCheck, Loader2, TriangleAlert } from 'lucide-react'
 import { agruparAvisos } from '../../domain/sire/cruce.ts'
@@ -35,6 +35,13 @@ import {
   verCredencialesSireFn,
 } from './sire.funciones.ts'
 import type { VistaDeCredenciales } from './sire.funciones.ts'
+import {
+  IMPORTADO_EN_DEMO,
+  PERIODO_DEMO,
+  reiniciarSesionDemo,
+  resolverModoDemo,
+  sesionDemoSire,
+} from './sireDemo.ts'
 
 type Pestana = 'ventas' | 'compras' | 'diferencias' | 'credenciales'
 type Libro = 'ventas' | 'compras'
@@ -107,6 +114,62 @@ const LIBRO_VACIO: EstadoLibro = {
   error: null,
   errorOrigen: null,
   periodoCargado: null,
+}
+
+function libroDesdeDemo(libro: Libro, periodo: string): EstadoLibro {
+  if (periodo !== PERIODO_DEMO) {
+    return { ...LIBRO_VACIO, periodoCargado: periodo }
+  }
+  const sesion = sesionDemoSire()
+  const filas =
+    libro === 'ventas' ? sesion.propuestaVentas() : sesion.propuestaCompras()
+  const avisos =
+    libro === 'ventas' ? sesion.avisosVentas() : sesion.avisosCompras()
+  return {
+    filas: filas.map((fila) => ({ ...fila })),
+    avisos: agruparAvisos(avisos),
+    ticket: null,
+    pendiente: false, // pragma: allowlist secret
+    importadoEn: IMPORTADO_EN_DEMO,
+    cargando: false, // pragma: allowlist secret
+    error: null,
+    errorOrigen: null,
+    periodoCargado: periodo,
+  }
+}
+
+function librosIniciales(demo?: '1' | '0'): Record<Libro, EstadoLibro> {
+  if (demo !== '1') return { ventas: LIBRO_VACIO, compras: LIBRO_VACIO }
+  return {
+    ventas: libroDesdeDemo('ventas', PERIODO_DEMO),
+    compras: LIBRO_VACIO,
+  }
+}
+
+function descargarZip(nombre: string, zipBase64: string): void {
+  const binario = atob(zipBase64)
+  const bytes = new Uint8Array(binario.length)
+  for (let i = 0; i < binario.length; i += 1) {
+    bytes[i] = binario.charCodeAt(i)
+  }
+  const url = URL.createObjectURL(
+    new Blob([bytes], { type: 'application/zip' }),
+  )
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = nombre.replace(/\.TXT$/i, '.zip')
+  enlace.click()
+  URL.revokeObjectURL(url)
+}
+
+function resumenDemo(libro: Libro): { filas: number; cierre: string } {
+  const sesion = sesionDemoSire()
+  const filas =
+    libro === 'ventas' ? sesion.propuestaVentas() : sesion.propuestaCompras()
+  const avisos = agruparAvisos(
+    libro === 'ventas' ? sesion.avisosVentas() : sesion.avisosCompras(),
+  )
+  return { filas: filas.length, cierre: cierreDeCruce(filas, avisos) }
 }
 
 interface DatosDeCredencial {
@@ -214,10 +277,20 @@ function textoConteo(opciones: {
   return fraseComprobantes(opciones.total)
 }
 
-export function PanelSire() {
+export function PanelSire({
+  demo: demoProp,
+}: {
+  demo?: '1' | '0'
+} = {}) {
   const mostrar = usarNotificaciones((s) => s.mostrar)
+  const [demo, setDemo] = useState(demoProp === '1')
+  const [demoListo, setDemoListo] = useState(
+    demoProp === '1' || demoProp === '0',
+  )
   const [pestana, setPestana] = useState<Pestana>('ventas')
-  const [periodo, setPeriodo] = useState(periodoActual)
+  const [periodo, setPeriodo] = useState(() =>
+    demoProp === '1' ? PERIODO_DEMO : periodoActual(),
+  )
   const [busqueda, setBusqueda] = useState('')
   const [tipoAviso, setTipoAviso] = useState('todos')
   const [libroFiltro, setLibroFiltro] = useState<'todos' | 'rvie' | 'rce'>(
@@ -228,10 +301,9 @@ export function PanelSire() {
   const [recarga, setRecarga] = useState(0)
   const [ocupado, setOcupado] = useState(false) // pragma: allowlist secret
   const [accion, setAccion] = useState<Accion | null>(null)
-  const [libros, setLibros] = useState<Record<Libro, EstadoLibro>>({
-    ventas: LIBRO_VACIO,
-    compras: LIBRO_VACIO,
-  })
+  const [libros, setLibros] = useState<Record<Libro, EstadoLibro>>(() =>
+    librosIniciales(demoProp),
+  )
   const [diferencias, setDiferencias] = useState<readonly AvisoDeCruce[]>([])
   const [cargandoDiferencias, setCargandoDiferencias] = useState(false) // pragma: allowlist secret
   const [errorDiferencias, setErrorDiferencias] = useState<string | null>(null)
@@ -243,7 +315,19 @@ export function PanelSire() {
     razon: string
   } | null>(null)
   const tabs = useRef<Partial<Record<Pestana, HTMLButtonElement | null>>>({})
+  const entroEnDemo = useRef(demoProp === '1')
   const periodoValido = PERIODO.test(periodo)
+
+  useLayoutEffect(() => {
+    const consulta =
+      demoProp === '1' ? '?demo=1' : demoProp === '0' ? '?demo=0' : ''
+    const activo = resolverModoDemo(consulta, sessionStorage)
+    if (activo && !entroEnDemo.current) setPeriodo(PERIODO_DEMO)
+    if (!activo) reiniciarSesionDemo()
+    entroEnDemo.current = activo
+    setDemo(activo)
+    setDemoListo(true)
+  }, [demoProp])
 
   function irA(siguiente: Pestana) {
     setPestana(siguiente)
@@ -253,10 +337,18 @@ export function PanelSire() {
   }
 
   useEffect(() => {
+    if (!demoListo) return
     if (pestana !== 'ventas' && pestana !== 'compras') return
     if (!periodoValido) return
-    let vigente = true
     const libro = pestana
+    if (demo) {
+      setLibros((prev) => ({
+        ...prev,
+        [libro]: libroDesdeDemo(libro, periodo),
+      }))
+      return
+    }
+    let vigente = true
     setLibros((prev) => {
       const actual = prev[libro]
       const mismo = actual.periodoCargado === periodo
@@ -327,11 +419,22 @@ export function PanelSire() {
     return () => {
       vigente = false // pragma: allowlist secret
     }
-  }, [pestana, periodo, periodoValido, recarga])
+  }, [demoListo, demo, pestana, periodo, periodoValido, recarga])
 
   useEffect(() => {
+    if (!demoListo) return
     if (pestana !== 'diferencias') return
     if (!periodoValido) return
+    if (demo) {
+      setCargandoDiferencias(false) // pragma: allowlist secret
+      setErrorDiferencias(null)
+      setDiferencias(
+        periodo === PERIODO_DEMO
+          ? agruparAvisos(sesionDemoSire().avisos())
+          : [],
+      )
+      return
+    }
     let vigente = true // pragma: allowlist secret
     setCargandoDiferencias(true) // pragma: allowlist secret
     setErrorDiferencias(null)
@@ -357,7 +460,7 @@ export function PanelSire() {
     return () => {
       vigente = false // pragma: allowlist secret
     }
-  }, [pestana, periodo, periodoValido, recarga])
+  }, [demoListo, demo, pestana, periodo, periodoValido, recarga])
 
   function anotarError(libro: Libro, mensaje: string, origen: OrigenDeError) {
     setLibros((prev) => ({
@@ -423,6 +526,19 @@ export function PanelSire() {
   }
 
   async function importarArchivo(libro: Libro, archivo: File) {
+    if (demo) {
+      if (periodo === PERIODO_DEMO) {
+        const resumen = resumenDemo(libro)
+        mostrar({
+          tono: 'exito',
+          mensaje: `Se cruzaron ${resumen.filas} comprobantes. ${resumen.cierre}`,
+        })
+      } else {
+        mostrar({ tono: 'info', mensaje: 'Sin cruce en este periodo.' })
+      }
+      setRecarga((n) => n + 1)
+      return
+    }
     const bytes = new Uint8Array(await archivo.arrayBuffer())
     const esZip =
       archivo.name.toLowerCase().endsWith('.zip') ||
@@ -453,6 +569,18 @@ export function PanelSire() {
   }
 
   async function pedirASunat(libro: Libro) {
+    if (demo) {
+      if (periodo === PERIODO_DEMO) {
+        mostrar({
+          tono: 'exito',
+          mensaje: `Propuesta importada. ${resumenDemo(libro).cierre}`,
+        })
+      } else {
+        mostrar({ tono: 'info', mensaje: 'Sin cruce en este periodo.' })
+      }
+      setRecarga((n) => n + 1)
+      return
+    }
     const valor = await correr('pedir', libro, () =>
       libro === 'ventas'
         ? pedirRvieFn({ data: { periodo } })
@@ -473,6 +601,7 @@ export function PanelSire() {
   }
 
   async function consultar(libro: Libro) {
+    if (demo) return
     const valor = await correr('consultar', libro, () =>
       consultarTicketSireFn({
         data: { periodo, libro: libro === 'ventas' ? 'rvie' : 'rce' },
@@ -489,21 +618,27 @@ export function PanelSire() {
   }
 
   async function exportar() {
+    if (demo) {
+      setAccion('exportar')
+      setOcupado(true) // pragma: allowlist secret
+      try {
+        const valor = sesionDemoSire().exportarRvie()
+        descargarZip(valor.nombre, valor.zipBase64)
+        mostrar({
+          tono: 'exito',
+          mensaje: `ZIP con ${valor.lineas} comprobantes.`,
+        })
+      } finally {
+        setOcupado(false) // pragma: allowlist secret
+        setAccion(null)
+      }
+      return
+    }
     const valor = await correr('exportar', 'ventas', () =>
       exportarRvieFn({ data: { periodo } }),
     )
     if (valor === null) return
-    const binario = atob(valor.zipBase64)
-    const bytes = new Uint8Array(binario.length)
-    for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i)
-    const url = URL.createObjectURL(
-      new Blob([bytes], { type: 'application/zip' }),
-    )
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = valor.nombre.replace(/\.TXT$/i, '.zip')
-    enlace.click()
-    URL.revokeObjectURL(url)
+    descargarZip(valor.nombre, valor.zipBase64)
     mostrar({
       tono: 'exito',
       mensaje:
@@ -521,6 +656,13 @@ export function PanelSire() {
     setAccion('proveedor')
     setOcupado(true) // pragma: allowlist secret
     try {
+      if (demo) {
+        sesionDemoSire().registrarProveedor(datos)
+        setProveedor(null)
+        mostrar({ tono: 'exito', mensaje: 'Proveedor guardado.' })
+        setRecarga((n) => n + 1)
+        return null
+      }
       const respuesta = await guardarProveedorSireFn({ data: datos })
       if (!respuesta.ok || respuesta.valor === undefined) {
         return respuesta.error?.mensaje ?? 'No se pudo guardar el proveedor.'
@@ -786,6 +928,7 @@ export function PanelSire() {
         {pestana === 'credenciales' ? (
           <Credenciales
             ocupado={ocupado && accion === 'credenciales'}
+            demostracion={demo}
             onOcupar={(activo) => {
               setOcupado(activo)
               setAccion(activo ? 'credenciales' : null)
@@ -1490,16 +1633,20 @@ function BandaDeError({
 
 function Credenciales({
   ocupado,
+  demostracion = false, // pragma: allowlist secret
   onOcupar,
   onGuardadas,
 }: {
   ocupado: boolean
+  demostracion?: boolean
   onOcupar: (activo: boolean) => void
   onGuardadas: () => void
 }) {
-  const [vista, setVista] = useState<VistaDeCredenciales | null>(null)
+  const [vista, setVista] = useState<VistaDeCredenciales | null>(
+    demostracion ? sesionDemoSire().credenciales() : null,
+  )
   const [lectura, setLectura] = useState<'cargando' | 'lista' | 'fallo'>(
-    'cargando',
+    demostracion ? 'lista' : 'cargando',
   )
   const [errorLectura, setErrorLectura] = useState<string | null>(null)
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
@@ -1521,6 +1668,12 @@ function Credenciales({
   const idSecreto = useId()
 
   useEffect(() => {
+    if (demostracion) {
+      setVista(sesionDemoSire().credenciales())
+      setLectura('lista')
+      setErrorLectura(null)
+      return
+    }
     let vigente = true // pragma: allowlist secret
     setLectura('cargando')
     setErrorLectura(null)
@@ -1545,7 +1698,7 @@ function Credenciales({
     return () => {
       vigente = false // pragma: allowlist secret
     }
-  }, [intento])
+  }, [intento, demostracion])
 
   function validar(): ErroresDeCredencial {
     const siguientes: ErroresDeCredencial = {}
@@ -1575,6 +1728,17 @@ function Credenciales({
     onOcupar(true) // pragma: allowlist secret
     setErrorGuardado(null)
     try {
+      if (demostracion) {
+        setVista(sesionDemoSire().credenciales())
+        setLectura('lista')
+        setUsuarioSol('')
+        setClaveSol('')
+        setClientId('')
+        setClientSecret('')
+        setErrores({})
+        onGuardadas()
+        return
+      }
       const respuesta = await guardarCredencialesSireFn({ data: datos })
       if (!respuesta.ok || respuesta.valor === undefined) {
         setErrorGuardado(
