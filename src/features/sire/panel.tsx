@@ -559,60 +559,55 @@ export function PanelSire() {
 
   return (
     <div className="flex min-h-full flex-col gap-3 px-2 py-4 sm:px-6">
-      <CabeceraAdmin
-        titulo="SIRE"
-        descripcion="Cruza la propuesta de SUNAT con lo emitido aquí. SuitPay no declara ni sube el registro."
-        claseDescripcion="hidden text-cuerpo text-desvaida sm:block"
-      />
+      <CabeceraAdmin titulo="SIRE" />
       <div
-        role="tablist"
-        aria-label="Secciones SIRE"
-        className="flex min-w-0 max-w-full flex-nowrap gap-0.5 overflow-x-auto sm:flex-wrap sm:gap-1 sm:overflow-visible"
+        data-testid="controles-sire"
+        className="flex flex-col gap-2 rounded-2xl border border-borde bg-papel p-3 shadow-sm sm:p-4"
       >
-        {PESTANAS.map((item) => {
-          const seleccionada = pestana === item.id
-          return (
-            <button
-              key={item.id}
-              ref={(nodo) => {
-                tabs.current[item.id] = nodo
-              }}
-              id={`tab-${item.id}`}
-              type="button"
-              role="tab"
-              aria-selected={seleccionada}
-              aria-controls={`panel-${item.id}`}
-              aria-label={item.nombre}
-              tabIndex={seleccionada ? 0 : -1}
-              className={`h-9 shrink-0 rounded-full border px-1 text-xs font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 sm:px-3 sm:text-sm ${
-                seleccionada
-                  ? 'border-tinta bg-tinta text-papel'
-                  : 'border-borde bg-mesa text-desvaida'
-              }`}
-              onClick={() => irA(item.id)}
-              onKeyDown={(evento) => {
-                const indice = PESTANAS.findIndex((cada) => cada.id === item.id)
-                if (indice < 0) return
-                alTecla(evento, indice)
-              }}
-            >
-              {item.etiqueta}
-            </button>
-          )
-        })}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={`panel-${pestana}`}
-        aria-labelledby={`tab-${pestana}`}
-        className="flex flex-col gap-2"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {pestana !== 'credenciales' ? (
+        <div
+          role="tablist"
+          aria-label="Secciones SIRE"
+          className="flex min-w-0 max-w-full flex-nowrap gap-0.5 overflow-x-auto sm:flex-wrap sm:gap-1 sm:overflow-visible"
+        >
+          {PESTANAS.map((item) => {
+            const seleccionada = pestana === item.id
+            return (
+              <button
+                key={item.id}
+                ref={(nodo) => {
+                  tabs.current[item.id] = nodo
+                }}
+                id={`tab-${item.id}`}
+                type="button"
+                role="tab"
+                aria-selected={seleccionada}
+                aria-controls={`panel-${item.id}`}
+                aria-label={item.nombre}
+                tabIndex={seleccionada ? 0 : -1}
+                className={`h-9 shrink-0 rounded-full border px-1 text-xs font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 sm:px-3 sm:text-sm ${
+                  seleccionada
+                    ? 'border-tinta bg-tinta text-papel'
+                    : 'border-borde bg-mesa text-desvaida'
+                }`}
+                onClick={() => irA(item.id)}
+                onKeyDown={(evento) => {
+                  const indice = PESTANAS.findIndex(
+                    (cada) => cada.id === item.id,
+                  )
+                  if (indice < 0) return
+                  alTecla(evento, indice)
+                }}
+              >
+                {item.etiqueta}
+              </button>
+            )
+          })}
+        </div>
+        {pestana !== 'credenciales' ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
             <label
               htmlFor="periodo-sire"
-              className="flex items-center gap-2 text-sm text-desvaida"
+              className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-desvaida"
             >
               Periodo
               <input
@@ -630,60 +625,58 @@ export function PanelSire() {
                 }}
               />
             </label>
-          ) : null}
-          {pestana === 'diferencias' ? (
-            <>
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="libro-sire"
-                  className="text-sm whitespace-nowrap text-desvaida"
-                >
-                  Libro
-                </label>
-                <select
-                  id="libro-sire"
-                  aria-label="Libro"
-                  className={clasesDeControl(undefined)}
-                  value={libroFiltro}
-                  onChange={(evento) => {
-                    setLibroFiltro(
-                      evento.target.value as 'todos' | 'rvie' | 'rce',
-                    )
-                    setLimite(PAGINA)
-                  }}
-                >
-                  <option value="todos">Todos</option>
-                  <option value="rvie">Ventas</option>
-                  <option value="rce">Compras</option>
-                </select>
-              </div>
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="tipo-sire"
-                  className="text-sm whitespace-nowrap text-desvaida"
-                >
-                  Tipo
-                </label>
-                <select
-                  id="tipo-sire"
-                  aria-label="Tipo de aviso"
-                  className={clasesDeControl(undefined)}
-                  value={tipoAviso}
-                  onChange={(evento) => {
-                    setTipoAviso(evento.target.value)
-                    setLimite(PAGINA)
-                  }}
-                >
-                  {TIPOS_DE_AVISO.map((tipo) => (
-                    <option key={tipo.id} value={tipo.id}>
-                      {tipo.etiqueta}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          ) : null}
-          {pestana !== 'credenciales' ? (
+            {pestana === 'diferencias' ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="libro-sire"
+                    className="text-sm whitespace-nowrap text-desvaida"
+                  >
+                    Libro
+                  </label>
+                  <select
+                    id="libro-sire"
+                    aria-label="Libro"
+                    className={clasesDeControl(undefined)}
+                    value={libroFiltro}
+                    onChange={(evento) => {
+                      setLibroFiltro(
+                        evento.target.value as 'todos' | 'rvie' | 'rce',
+                      )
+                      setLimite(PAGINA)
+                    }}
+                  >
+                    <option value="todos">Todos</option>
+                    <option value="rvie">Ventas</option>
+                    <option value="rce">Compras</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="tipo-sire"
+                    className="text-sm whitespace-nowrap text-desvaida"
+                  >
+                    Tipo
+                  </label>
+                  <select
+                    id="tipo-sire"
+                    aria-label="Tipo de aviso"
+                    className={clasesDeControl(undefined)}
+                    value={tipoAviso}
+                    onChange={(evento) => {
+                      setTipoAviso(evento.target.value)
+                      setLimite(PAGINA)
+                    }}
+                  >
+                    {TIPOS_DE_AVISO.map((tipo) => (
+                      <option key={tipo.id} value={tipo.id}>
+                        {tipo.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : null}
             <input
               className={`${clasesDeControl(undefined)} min-w-48 flex-1`}
               aria-label="Buscar"
@@ -695,94 +688,101 @@ export function PanelSire() {
                 setLimite(PAGINA)
               }}
             />
-          ) : null}
-          {esLibro ? (
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              <Boton
-                asChild
-                variante="secundario"
-                tamano="compacto"
-                className="has-[:focus-visible]:border-tinta has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tinta/10"
-              >
-                <label
-                  className={
-                    accionesBloqueadas ? 'pointer-events-none opacity-70' : ''
-                  }
+            {esLibro ? (
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 lg:shrink-0 lg:flex-nowrap">
+                <Boton
+                  asChild
+                  variante="secundario"
+                  tamano="compacto"
+                  className="has-[:focus-visible]:border-tinta has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tinta/10"
                 >
-                  {accion === 'importar' ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : null}
-                  Subir propuesta
-                  <input
-                    type="file"
-                    accept=".txt,.zip,text/plain,application/zip"
-                    className="sr-only"
+                  <label
+                    className={
+                      accionesBloqueadas ? 'pointer-events-none opacity-70' : ''
+                    }
+                  >
+                    {accion === 'importar' ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : null}
+                    Subir propuesta
+                    <input
+                      type="file"
+                      accept=".txt,.zip,text/plain,application/zip"
+                      className="sr-only"
+                      disabled={accionesBloqueadas}
+                      onChange={(evento) => {
+                        const archivo = evento.target.files?.[0]
+                        evento.target.value = ''
+                        if (archivo) void importarArchivo(libroActivo, archivo)
+                      }}
+                    />
+                  </label>
+                </Boton>
+                {pestana === 'ventas' ? (
+                  <Boton
+                    variante="secundario"
+                    tamano="compacto"
+                    disabled={accionesBloqueadas || estado.filas.length === 0}
+                    aria-busy={accion === 'exportar'}
+                    onClick={() => void exportar()}
+                  >
+                    {accion === 'exportar' ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : null}
+                    Exportar ZIP
+                  </Boton>
+                ) : (
+                  <Boton
+                    variante="secundario"
+                    tamano="compacto"
+                    disabled={ocupado}
+                    aria-label="Agregar proveedor"
+                    title="Agregar proveedor"
+                    onClick={() => setProveedor({ ruc: '', razon: '' })}
+                  >
+                    + Proveedor
+                  </Boton>
+                )}
+                {estado.ticket !== null ? (
+                  <Boton
+                    variante={estado.pendiente ? 'principal' : 'secundario'}
+                    tamano="compacto"
                     disabled={accionesBloqueadas}
-                    onChange={(evento) => {
-                      const archivo = evento.target.files?.[0]
-                      evento.target.value = ''
-                      if (archivo) void importarArchivo(libroActivo, archivo)
-                    }}
-                  />
-                </label>
-              </Boton>
-              {pestana === 'ventas' ? (
-                <Boton
-                  variante="secundario"
-                  tamano="compacto"
-                  disabled={accionesBloqueadas || estado.filas.length === 0}
-                  aria-busy={accion === 'exportar'}
-                  onClick={() => void exportar()}
-                >
-                  {accion === 'exportar' ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : null}
-                  Exportar ZIP
-                </Boton>
-              ) : (
-                <Boton
-                  variante="secundario"
-                  tamano="compacto"
-                  disabled={ocupado}
-                  aria-label="Agregar proveedor"
-                  title="Agregar proveedor"
-                  onClick={() => setProveedor({ ruc: '', razon: '' })}
-                >
-                  + Proveedor
-                </Boton>
-              )}
-              {estado.ticket !== null ? (
-                <Boton
-                  variante={estado.pendiente ? 'principal' : 'secundario'}
-                  tamano="compacto"
-                  disabled={accionesBloqueadas}
-                  aria-busy={accion === 'consultar'}
-                  onClick={() => void consultar(libroActivo)}
-                >
-                  {accion === 'consultar' ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : null}
-                  Consultar ticket
-                </Boton>
-              ) : null}
-              {estado.pendiente ? null : (
-                <Boton
-                  variante="principal"
-                  tamano="compacto"
-                  disabled={accionesBloqueadas}
-                  aria-busy={accion === 'pedir'}
-                  onClick={() => void pedirASunat(libroActivo)}
-                >
-                  {accion === 'pedir' ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : null}
-                  Pedir a SUNAT
-                </Boton>
-              )}
-            </div>
-          ) : null}
-        </div>
+                    aria-busy={accion === 'consultar'}
+                    onClick={() => void consultar(libroActivo)}
+                  >
+                    {accion === 'consultar' ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : null}
+                    Consultar ticket
+                  </Boton>
+                ) : null}
+                {estado.pendiente ? null : (
+                  <Boton
+                    variante="principal"
+                    tamano="compacto"
+                    disabled={accionesBloqueadas}
+                    aria-busy={accion === 'pedir'}
+                    onClick={() => void pedirASunat(libroActivo)}
+                  >
+                    {accion === 'pedir' ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : null}
+                    Pedir a SUNAT
+                  </Boton>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
+      <div
+        role="tabpanel"
+        id={`panel-${pestana}`}
+        aria-labelledby={`tab-${pestana}`}
+        className="flex flex-col gap-2"
+      >
         {pestana === 'credenciales' ? (
           <Credenciales
             ocupado={ocupado && accion === 'credenciales'}
@@ -942,52 +942,59 @@ function Libro({
     estado.avisos,
   )
   const cargando = estado.cargando || accion !== null
+  const mostrarFranja =
+    cargando ||
+    estado.filas.length > 0 ||
+    estado.error !== null ||
+    !periodoValido
 
   return (
     <section
       className="flex flex-col gap-2"
       aria-label={libro === 'ventas' ? 'Ventas' : 'Compras'}
     >
-      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm lg:flex-nowrap">
-        <p className="text-desvaida" data-testid="resumen-cruce">
-          {periodoValido
-            ? lineaDeLibro(estado, accion)
-            : 'El periodo tiene que ser un mes.'}
-        </p>
-        <p className="text-desvaida" data-testid="conteo">
-          {textoConteo({
-            cargando,
-            mostrados: visibles.length,
-            filtrados: filtradas.length,
-            total: estado.filas.length,
-          })}
-        </p>
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          {cuentas.conChip > 0 ? (
-            <button
-              type="button"
-              aria-pressed={soloDiferencias}
-              className={`rounded-full border px-3 py-0.5 font-bold whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
-                soloDiferencias
-                  ? 'border-tinta bg-tinta text-papel'
-                  : 'border-borde text-tinta'
-              }`}
-              onClick={onFiltrarDiferencias}
-            >
-              {fraseConDiferencias(cuentas.conChip)}
-            </button>
-          ) : null}
-          {cuentas.faltanEnSunat > 0 ? (
-            <button
-              type="button"
-              className="font-bold whitespace-nowrap text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
-              onClick={onVerDiferencias}
-            >
-              {fraseFaltanEnSunat(cuentas.faltanEnSunat)}
-            </button>
-          ) : null}
+      {mostrarFranja ? (
+        <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-sm lg:flex-nowrap">
+          <p className="text-desvaida" data-testid="resumen-cruce">
+            {periodoValido
+              ? lineaDeLibro(estado, accion)
+              : 'El periodo tiene que ser un mes.'}
+          </p>
+          <p className="text-desvaida" data-testid="conteo">
+            {textoConteo({
+              cargando,
+              mostrados: visibles.length,
+              filtrados: filtradas.length,
+              total: estado.filas.length,
+            })}
+          </p>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            {cuentas.conChip > 0 ? (
+              <button
+                type="button"
+                aria-pressed={soloDiferencias}
+                className={`rounded-full border px-3 py-0.5 font-bold whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 ${
+                  soloDiferencias
+                    ? 'border-tinta bg-tinta text-papel'
+                    : 'border-borde text-tinta'
+                }`}
+                onClick={onFiltrarDiferencias}
+              >
+                {fraseConDiferencias(cuentas.conChip)}
+              </button>
+            ) : null}
+            {cuentas.faltanEnSunat > 0 ? (
+              <button
+                type="button"
+                className="font-bold whitespace-nowrap text-tinta underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+                onClick={onVerDiferencias}
+              >
+                {fraseFaltanEnSunat(cuentas.faltanEnSunat)}
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {estado.error !== null ? (
         <BandaDeError
@@ -1204,15 +1211,18 @@ function ListaDeDiferencias({
     ])
   })
   const visibles = filtrados.slice(0, limite)
+  const vacioLimpio = !cargando && avisos.length === 0 && error === null
   return (
     <section className="flex flex-col gap-2" aria-label="Diferencias del cruce">
-      <p className="min-h-6 text-sm text-desvaida" data-testid="conteo">
-        {cargando && avisos.length === 0
-          ? '—'
-          : filtrados.length !== avisos.length
-            ? `${filtrados.length} de ${avisos.length} diferencias`
-            : fraseDeLaPestana(avisos)}
-      </p>
+      {vacioLimpio ? null : (
+        <p className="min-h-6 text-sm text-desvaida" data-testid="conteo">
+          {cargando && avisos.length === 0
+            ? '—'
+            : filtrados.length !== avisos.length
+              ? `${filtrados.length} de ${avisos.length} diferencias`
+              : fraseDeLaPestana(avisos)}
+        </p>
+      )}
       {error !== null ? (
         <BandaDeError
           mensaje={error}
@@ -1221,8 +1231,8 @@ function ListaDeDiferencias({
         />
       ) : null}
       {cargando && avisos.length === 0 ? <Esqueleto /> : null}
-      {!cargando && avisos.length === 0 && error === null ? (
-        <p className="text-sm text-tinta">Sin diferencias en este periodo.</p>
+      {vacioLimpio ? (
+        <EstadoVacio titulo="Sin diferencias en este periodo." />
       ) : null}
       {visibles.length > 0 ? (
         <>
@@ -1464,7 +1474,7 @@ function BandaDeError({
   return (
     <div
       role="alert"
-      className="fila-entrada flex flex-wrap items-center gap-2 rounded-2xl border border-aviso px-4 py-2 text-sm text-aviso"
+      className="fila-entrada mx-auto flex w-full max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-aviso px-4 py-2 text-sm text-aviso"
     >
       <div className="min-w-0 flex-1">
         <p>{vista.corto}</p>
@@ -1620,35 +1630,9 @@ function Credenciales({
 
   return (
     <section
-      className="flex max-w-xl flex-col gap-3"
+      className="mx-auto flex w-full max-w-xl flex-col gap-3"
       aria-label="Credenciales SOL"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-tinta">
-          {vista === null ? '' : `${vista.razonSocial} · RUC ${vista.ruc}`}
-        </p>
-        {lectura === 'fallo' ? null : (
-          <p
-            ref={estado}
-            tabIndex={-1}
-            className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm font-bold text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
-            data-testid="estado-credenciales"
-          >
-            {lectura === 'cargando' ? (
-              'Leyendo…'
-            ) : vista?.configurada ? (
-              <>
-                <BadgeCheck className="size-3.5" aria-hidden />
-                {cuando === ''
-                  ? 'Configurada'
-                  : `Configurada · actualizada el ${cuando}`}
-              </>
-            ) : (
-              'Sin credenciales'
-            )}
-          </p>
-        )}
-      </div>
       {errorLectura !== null ? (
         <BandaDeError
           mensaje={errorLectura}
@@ -1668,111 +1652,146 @@ function Credenciales({
           }}
         />
       ) : null}
-      <p className="text-sm text-desvaida">
-        En SOL, la URI es «MIGE RCE y RVIE - SIRE» y el alcance es Desktop.
-      </p>
-      <form className="grid gap-3" onSubmit={intentar}>
-        <fieldset
-          disabled={formularioBloqueado}
-          className="grid gap-3 disabled:opacity-70"
-        >
-          <CampoCredencial
-            id={idUsuario}
-            etiqueta="Usuario SOL"
-            error={errores.usuario}
+      <div
+        data-testid="superficie-credenciales"
+        className="flex flex-col gap-4 rounded-3xl border border-borde bg-papel p-6"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-tinta">
+            {vista === null ? '' : `${vista.razonSocial} · RUC ${vista.ruc}`}
+          </p>
+          {lectura === 'fallo' ? null : (
+            <p
+              ref={estado}
+              tabIndex={-1}
+              className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm font-bold text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10"
+              data-testid="estado-credenciales"
+            >
+              {lectura === 'cargando' ? (
+                'Leyendo…'
+              ) : vista?.configurada ? (
+                <>
+                  <BadgeCheck className="size-3.5" aria-hidden />
+                  {cuando === ''
+                    ? 'Configurada'
+                    : `Configurada · actualizada el ${cuando}`}
+                </>
+              ) : (
+                'Sin credenciales'
+              )}
+            </p>
+          )}
+        </div>
+        <p className="text-sm text-desvaida">
+          En SOL, la URI es «MIGE RCE y RVIE - SIRE» y el alcance es Desktop.
+        </p>
+        <form className="grid gap-3" onSubmit={intentar}>
+          <fieldset
+            disabled={formularioBloqueado}
+            className="grid gap-3 disabled:opacity-70"
           >
-            <input
+            <CampoCredencial
               id={idUsuario}
-              ref={usuarioRef}
-              className={clasesDeControl(errores.usuario)}
-              autoComplete="off"
-              spellCheck={false} // pragma: allowlist secret
-              aria-invalid={errores.usuario !== undefined}
-              aria-describedby={
-                errores.usuario !== undefined ? `${idUsuario}-error` : undefined
-              }
-              value={usuarioSol}
-              onChange={(evento) => setUsuarioSol(evento.target.value)}
-            />
-          </CampoCredencial>
-          <CampoCredencial
-            id={idClave}
-            etiqueta="Clave SOL"
-            error={errores.clave}
-          >
-            <input
+              etiqueta="Usuario SOL"
+              error={errores.usuario}
+            >
+              <input
+                id={idUsuario}
+                ref={usuarioRef}
+                className={clasesDeControl(errores.usuario)}
+                autoComplete="off"
+                spellCheck={false} // pragma: allowlist secret
+                aria-invalid={errores.usuario !== undefined}
+                aria-describedby={
+                  errores.usuario !== undefined
+                    ? `${idUsuario}-error`
+                    : undefined
+                }
+                value={usuarioSol}
+                onChange={(evento) => setUsuarioSol(evento.target.value)}
+              />
+            </CampoCredencial>
+            <CampoCredencial
               id={idClave}
-              ref={claveRef}
-              type="password"
-              className={clasesDeControl(errores.clave)}
-              autoComplete="new-password"
-              aria-invalid={errores.clave !== undefined}
-              aria-describedby={
-                errores.clave !== undefined ? `${idClave}-error` : undefined
-              }
-              value={claveSol}
-              onChange={(evento) => setClaveSol(evento.target.value)}
-            />
-          </CampoCredencial>
-          <CampoCredencial
-            id={idClient}
-            etiqueta="Client ID"
-            error={errores.clientId}
-          >
-            <input
+              etiqueta="Clave SOL"
+              error={errores.clave}
+            >
+              <input
+                id={idClave}
+                ref={claveRef}
+                type="password"
+                className={clasesDeControl(errores.clave)}
+                autoComplete="new-password"
+                aria-invalid={errores.clave !== undefined}
+                aria-describedby={
+                  errores.clave !== undefined ? `${idClave}-error` : undefined
+                }
+                value={claveSol}
+                onChange={(evento) => setClaveSol(evento.target.value)}
+              />
+            </CampoCredencial>
+            <CampoCredencial
               id={idClient}
-              ref={clientIdRef}
-              className={clasesDeControl(errores.clientId)}
-              autoComplete="off"
-              spellCheck={false} // pragma: allowlist secret
-              aria-invalid={errores.clientId !== undefined}
-              aria-describedby={
-                errores.clientId !== undefined ? `${idClient}-error` : undefined
-              }
-              value={clientId}
-              onChange={(evento) => setClientId(evento.target.value)}
-            />
-          </CampoCredencial>
-          <CampoCredencial
-            id={idSecreto}
-            etiqueta="Client secret"
-            error={errores.clientSecret}
-          >
-            <input
+              etiqueta="Client ID"
+              error={errores.clientId}
+            >
+              <input
+                id={idClient}
+                ref={clientIdRef}
+                className={clasesDeControl(errores.clientId)}
+                autoComplete="off"
+                spellCheck={false} // pragma: allowlist secret
+                aria-invalid={errores.clientId !== undefined}
+                aria-describedby={
+                  errores.clientId !== undefined
+                    ? `${idClient}-error`
+                    : undefined
+                }
+                value={clientId}
+                onChange={(evento) => setClientId(evento.target.value)}
+              />
+            </CampoCredencial>
+            <CampoCredencial
               id={idSecreto}
-              ref={secretoRef}
-              type="password"
-              className={clasesDeControl(errores.clientSecret)}
-              autoComplete="new-password"
-              aria-invalid={errores.clientSecret !== undefined}
-              aria-describedby={
-                errores.clientSecret !== undefined
-                  ? `${idSecreto}-error`
-                  : undefined
-              }
-              value={clientSecret}
-              onChange={(evento) => setClientSecret(evento.target.value)}
-            />
-          </CampoCredencial>
-        </fieldset>
-        <Boton
-          type="submit"
-          variante="principal"
-          tamano="compacto"
-          className="justify-self-start"
-          disabled={formularioBloqueado}
-          aria-busy={ocupado}
-        >
-          {ocupado ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : null}
-          {ocupado
-            ? 'Guardando…'
-            : vista?.configurada
-              ? 'Reemplazar'
-              : 'Guardar'}
-        </Boton>
-      </form>
+              etiqueta="Client secret"
+              error={errores.clientSecret}
+            >
+              <input
+                id={idSecreto}
+                ref={secretoRef}
+                type="password"
+                className={clasesDeControl(errores.clientSecret)}
+                autoComplete="new-password"
+                aria-invalid={errores.clientSecret !== undefined}
+                aria-describedby={
+                  errores.clientSecret !== undefined
+                    ? `${idSecreto}-error`
+                    : undefined
+                }
+                value={clientSecret}
+                onChange={(evento) => setClientSecret(evento.target.value)}
+              />
+            </CampoCredencial>
+          </fieldset>
+          <Boton
+            type="submit"
+            variante="principal"
+            tamano="compacto"
+            className="justify-self-start"
+            disabled={formularioBloqueado}
+            aria-busy={ocupado}
+          >
+            {ocupado ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : null}
+            {ocupado
+              ? 'Guardando…'
+              : vista?.configurada
+                ? 'Reemplazar'
+                : 'Guardar'}
+          </Boton>
+        </form>
+      </div>
       <Modal
         abierta={confirmar}
         alCambiar={setConfirmar}
