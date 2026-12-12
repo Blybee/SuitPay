@@ -170,6 +170,43 @@ export async function sembrarSesionDeVendedor(pagina: Page): Promise<void> {
   )
 }
 
+/**
+ * Dos pruebas pueden pasar el `getUser` a la vez y las dos intentan crear.
+ * Si la otra ganó, el emulador responde que el uid o el correo ya existen.
+ */
+async function crearUsuarioSiFalta(opciones: {
+  uid: string
+  email: string
+  password: string
+  crear: (datos: {
+    uid: string
+    email: string
+    password: string
+  }) => Promise<unknown>
+}): Promise<void> {
+  try {
+    await opciones.crear({
+      uid: opciones.uid,
+      email: opciones.email,
+      password: opciones.password,
+    })
+  } catch (creacion: unknown) {
+    const codigo =
+      typeof creacion === 'object' &&
+      creacion !== null &&
+      'code' in creacion &&
+      typeof creacion.code === 'string'
+        ? creacion.code
+        : ''
+    const mensaje = creacion instanceof Error ? creacion.message : ''
+    const yaExiste =
+      codigo === 'auth/uid-already-exists' ||
+      codigo === 'auth/email-already-exists' ||
+      /already exists/i.test(mensaje)
+    if (!yaExiste) throw creacion
+  }
+}
+
 export const ADMIN_E2E = {
   uid: 'admin-de-prueba',
   correo: 'admin@ejemplo.pe',
@@ -188,10 +225,11 @@ export async function entrarComoAdministradorE2E(pagina: Page): Promise<void> {
     try {
       await auth.getUser(ADMIN_E2E.uid)
     } catch {
-      await auth.createUser({
+      await crearUsuarioSiFalta({
         uid: ADMIN_E2E.uid,
         email: ADMIN_E2E.correo,
         password: ADMIN_E2E.clave,
+        crear: (datos) => auth.createUser(datos),
       })
     }
     await auth.setCustomUserClaims(ADMIN_E2E.uid, {
@@ -226,10 +264,11 @@ export async function entrarComoJefeE2E(pagina: Page): Promise<void> {
     try {
       await auth.getUser(JEFE_E2E.uid)
     } catch {
-      await auth.createUser({
+      await crearUsuarioSiFalta({
         uid: JEFE_E2E.uid,
         email: JEFE_E2E.correo,
         password: JEFE_E2E.clave,
+        crear: (datos) => auth.createUser(datos),
       })
     }
     await auth.setCustomUserClaims(JEFE_E2E.uid, {
