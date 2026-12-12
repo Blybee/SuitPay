@@ -265,6 +265,9 @@ test('el vacío no duplica el conteo y Credenciales queda centrada', async ({
   await afirmarCentrada(page, alerta)
   await page.setViewportSize({ width: 390, height: 844 })
   await afirmarSinDesborde(page)
+  await afirmarTablistCabe(page)
+  await page.getByRole('tab', { name: 'Ventas (RVIE)' }).click()
+  await afirmarTablistCabe(page)
 })
 
 async function afirmarMismaFila(
@@ -279,6 +282,32 @@ async function afirmarMismaFila(
   }
   expect(Math.max(...alturas) - Math.min(...alturas)).toBeLessThan(16)
   await afirmarSinDesborde(page)
+}
+
+async function afirmarTablistCabe(page: Page): Promise<void> {
+  const tablist = page.getByRole('tablist', { name: 'Secciones SIRE' })
+  const medida = await tablist.evaluate((nodo) => ({
+    scroll: nodo.scrollWidth,
+    client: nodo.clientWidth,
+  }))
+  expect(
+    medida.scroll,
+    `tablist recortado: scrollWidth ${medida.scroll} > clientWidth ${medida.client}`,
+  ).toBeLessThanOrEqual(medida.client)
+  const caja = await tablist.boundingBox()
+  expect(caja).not.toBeNull()
+  for (const nombre of [
+    'Ventas (RVIE)',
+    'Compras (RCE)',
+    'Diferencias del cruce',
+    'Credenciales SOL',
+  ]) {
+    const tab = await page.getByRole('tab', { name: nombre }).boundingBox()
+    expect(tab).not.toBeNull()
+    if (caja === null || tab === null) return
+    expect(tab.x).toBeGreaterThanOrEqual(caja.x - 1)
+    expect(tab.x + tab.width).toBeLessThanOrEqual(caja.x + caja.width + 1)
+  }
 }
 
 async function afirmarSinDesborde(page: Page): Promise<void> {

@@ -11,7 +11,7 @@ import { entrarComoAdministradorE2E } from '../tests/e2e/ayudas-sesion.ts'
  * 600 ms de espera y `scrollWidth <= innerWidth` antes de cada captura.
  */
 
-const CARPETA = '/cursor/stores/self/sire-ui-ajustes'
+const CARPETA = '/cursor/stores/self/sire-ui-ajustes-r2'
 const PROPUESTA_VENTAS = readFileSync(
   'tests/fixtures/sire/rvie-ejemplo.txt',
   'utf8',
@@ -211,6 +211,18 @@ async function disparar(
     desborde.scroll,
     `${nombre}-${ancho} desborda: scrollWidth ${desborde.scroll} > innerWidth ${desborde.inner}`,
   ).toBeLessThanOrEqual(desborde.inner)
+  if (ancho <= 400) {
+    const tabs = await page
+      .getByRole('tablist', { name: 'Secciones SIRE' })
+      .evaluate((nodo) => ({
+        scroll: nodo.scrollWidth,
+        client: nodo.clientWidth,
+      }))
+    expect(
+      tabs.scroll,
+      `${nombre}-${ancho} recorta el tablist: scrollWidth ${tabs.scroll} > clientWidth ${tabs.client}`,
+    ).toBeLessThanOrEqual(tabs.client)
+  }
   await page.evaluate(() => {
     const main = document.querySelector('main')
     const cadena: HTMLElement[] = []
@@ -368,7 +380,7 @@ function leeme(): string {
 
 Datos de ejemplo. Ninguna captura llama a SUNAT.
 
-Cada archivo es \`<estado>-<ancho>.png\`. Página completa, \`animations: 'disabled'\`, \`prefers-reduced-motion: reduce\` y 600 ms de espera. Antes de cada captura se comprueba \`scrollWidth <= innerWidth\`. En 1280 y 1366, Periodo, Buscar y las acciones de la fila comparten la misma coordenada vertical.
+Cada archivo es \`<estado>-<ancho>.png\`. Página completa, \`animations: 'disabled'\`, \`prefers-reduced-motion: reduce\` y 600 ms de espera. Antes de cada captura se comprueba \`scrollWidth <= innerWidth\`. A 390, además, \`tablist.scrollWidth <= tablist.clientWidth\`. En 1280 y 1366, Periodo, Buscar y las acciones de la fila comparten la misma coordenada vertical.
 
 | Estado | 1280×720 | 1366×768 | 390 |
 | --- | --- | --- | --- |

@@ -562,12 +562,12 @@ export function PanelSire() {
       <CabeceraAdmin titulo="SIRE" />
       <div
         data-testid="controles-sire"
-        className="flex flex-col gap-2 rounded-2xl border border-borde bg-papel p-3 shadow-sm sm:p-4"
+        className="flex flex-col gap-2 rounded-2xl border border-borde bg-papel px-2 py-3 shadow-sm sm:p-4"
       >
         <div
           role="tablist"
           aria-label="Secciones SIRE"
-          className="flex min-w-0 max-w-full flex-nowrap gap-0.5 overflow-x-auto sm:flex-wrap sm:gap-1 sm:overflow-visible"
+          className="-mx-2 flex w-[calc(100%+1rem)] flex-nowrap gap-px sm:mx-0 sm:w-full sm:flex-wrap sm:gap-1"
         >
           {PESTANAS.map((item) => {
             const seleccionada = pestana === item.id
@@ -584,7 +584,7 @@ export function PanelSire() {
                 aria-controls={`panel-${item.id}`}
                 aria-label={item.nombre}
                 tabIndex={seleccionada ? 0 : -1}
-                className={`h-9 shrink-0 rounded-full border px-1 text-xs font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 sm:px-3 sm:text-sm ${
+                className={`h-9 shrink-0 rounded-full border px-0.5 text-xs font-bold transition-[background-color,color,border-color,box-shadow] duration-rapida ease-salida focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 sm:px-3 sm:text-sm ${
                   seleccionada
                     ? 'border-tinta bg-tinta text-papel'
                     : 'border-borde bg-mesa text-desvaida'
@@ -1474,7 +1474,7 @@ function BandaDeError({
   return (
     <div
       role="alert"
-      className="fila-entrada mx-auto flex w-full max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-aviso px-4 py-2 text-sm text-aviso"
+      className="fila-entrada flex w-full flex-wrap items-center gap-2 rounded-2xl border border-aviso px-4 py-2 text-sm text-aviso"
     >
       <div className="min-w-0 flex-1">
         <p>{vista.corto}</p>

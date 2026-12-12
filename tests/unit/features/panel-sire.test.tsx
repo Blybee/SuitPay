@@ -323,13 +323,14 @@ describe('Panel SIRE', () => {
     expect(
       within(alerta).getByRole('button', { name: 'Reintentar' }),
     ).toBeTruthy()
-    expect(alerta.className).toContain('mx-auto')
-    expect(alerta.className).toContain('max-w-xl')
+    expect(alerta.className).not.toContain('mx-auto')
+    expect(alerta.className).not.toContain('max-w-xl')
+    expect(alerta.className).toContain('w-full')
     expect(seccion.contains(alerta)).toBe(true)
     expect(superficie.contains(alerta)).toBe(false) // pragma: allowlist secret
   })
 
-  it('al pedir la propuesta, el aviso de SUNAT queda centrado y se puede reintentar', async () => {
+  it('al pedir la propuesta, el aviso de SUNAT ocupa el ancho del libro', async () => {
     const usuario = userEvent.setup()
     pedirVentas.mockResolvedValue({
       ok: false, // pragma: allowlist secret
@@ -346,9 +347,12 @@ describe('Panel SIRE', () => {
 
     const alerta = await screen.findByRole('alert')
     expect(alerta).toHaveTextContent(TEXTO_SUNAT)
-    expect(alerta.className).toContain('mx-auto')
     expect(alerta.className).toContain('w-full')
-    expect(alerta.className).toContain('max-w-xl')
+    expect(alerta.className).not.toContain('mx-auto')
+    expect(alerta.className).not.toContain('max-w-xl')
+    const ventas = screen.getByRole('region', { name: 'Ventas' })
+    expect(ventas.contains(alerta)).toBe(true)
+    expect(ventas.className).not.toContain('max-w-xl')
     expect(
       within(alerta).getByRole('button', { name: 'Reintentar' }),
     ).toBeEnabled()
