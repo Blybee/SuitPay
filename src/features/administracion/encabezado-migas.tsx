@@ -20,6 +20,19 @@ export function EncabezadoMigasAdmin() {
     )
   }
 
+  if (pathname === '/administracion/sire') {
+    return (
+      <header className="sticky top-0 z-10 shrink-0 border-b border-borde bg-mesa px-6 py-3">
+        <MigasDePan
+          items={[
+            { etiqueta: 'Inicio', to: '/administracion' },
+            { etiqueta: 'SIRE' },
+          ]}
+        />
+      </header>
+    )
+  }
+
   const seccion = HERMANAS_ADMIN.find((cada) => cada.to === pathname)
   const actual: { etiqueta: string; to: RutaAdminHermana } = seccion ?? {
     etiqueta: 'Administración',

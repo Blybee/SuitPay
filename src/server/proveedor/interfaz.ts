@@ -17,6 +17,7 @@
 
 import type { TipoDeDocumento } from '../../domain/documentos/tipos.ts'
 import type { TrasladoDeGuia } from '../../domain/guia/tipos.ts'
+import type { DesgloseTributario } from '../../domain/sire/desglose.ts'
 
 /** Un importe en céntimos. Ver src/domain/totales/. */
 type Centimos = number
@@ -162,6 +163,13 @@ export interface ArchivosDelDocumento {
   readonly cdr: string | undefined
 }
 
+/** Lo que se envió cuando el comprobante no traía cliente. Vocabulario SuitPay. */
+export interface ClienteEnviado {
+  readonly tipoDocumento: string
+  readonly numeroDocumento: string
+  readonly denominacion: string
+}
+
 export interface DocumentoEmitido {
   readonly serie: string
   readonly numero: number
@@ -170,6 +178,13 @@ export interface DocumentoEmitido {
   /** Identificador del documento en el sistema del proveedor, si lo da. */
   readonly referenciaExterna: string | undefined
   readonly rastro: RastroDelProveedor
+  /**
+   * Desglose calculado por el emisor. Nulo si la respuesta no lo trae:
+   * no se inventa dividiendo el total.
+   */
+  readonly desglose?: DesgloseTributario | null
+  /** Presente solo cuando la petición no traía cliente y el emisor igual envió uno. */
+  readonly clienteEnviado?: ClienteEnviado | null
 }
 
 // ---------------------------------------------------------------------------
@@ -335,7 +350,9 @@ export interface ProveedorDeEmision {
     peticion: PeticionDeGuiaRemision,
   ) => Promise<Resultado<DocumentoEmitido>>
 
-  anular: (peticion: PeticionDeAnulacion) => Promise<Resultado<DocumentoAnulado>>
+  anular: (
+    peticion: PeticionDeAnulacion,
+  ) => Promise<Resultado<DocumentoAnulado>>
 
   consultarDocumento: (
     peticion: PeticionDeConsulta,

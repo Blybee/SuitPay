@@ -5,6 +5,7 @@ import {
   Package,
   ScrollText,
   SlidersHorizontal,
+  Landmark,
   Truck,
   Users,
 } from 'lucide-react'
@@ -38,6 +39,7 @@ const ENLACES: readonly {
     | '/administracion/aprendizaje'
     | '/administracion/ventas-historicas'
     | '/administracion/clientes-transporte'
+    | '/administracion/sire'
   titulo: string
   descripcion: string
   icono: LucideIcon
@@ -87,6 +89,13 @@ const ENLACES: readonly {
     titulo: 'Clientes y Empresas de Transporte',
     descripcion: 'Importa la lista de clientes y la de empresas de transporte.',
     icono: Truck,
+    soloAdministrador: true,
+  },
+  {
+    to: '/administracion/sire',
+    titulo: 'SIRE',
+    descripcion: 'Propuestas de ventas y compras, y diferencias.',
+    icono: Landmark,
     soloAdministrador: true,
   },
 ]

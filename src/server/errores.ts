@@ -64,6 +64,14 @@ export const CODIGOS_DE_ERROR = {
   entrada_ya_registrada: 'entrada_ya_registrada',
   solicitud_ya_resuelta: 'solicitud_ya_resuelta',
 
+  // --- SIRE ----------------------------------------------------------------
+  credenciales_sire_invalidas: 'credenciales_sire_invalidas',
+  secreto_sol_no_provisionado: 'secreto_sol_no_provisionado',
+  sire_no_disponible: 'sire_no_disponible',
+  propuesta_pendiente: 'propuesta_pendiente',
+  propuesta_no_interpretable: 'propuesta_no_interpretable',
+  propuesta_no_cabe: 'propuesta_no_cabe',
+
   // --- Otros ---------------------------------------------------------------
   fallo_inesperado: 'fallo_inesperado',
 } as const
@@ -137,6 +145,18 @@ const MENSAJES: Record<CodigoDeError, string> = {
   entrada_ya_registrada: 'Ese trabajador ya tiene una entrada ese día.',
   solicitud_ya_resuelta: 'Esa solicitud ya no está pendiente.',
 
+  credenciales_sire_invalidas:
+    'Las credenciales SOL no son válidas o fueron revocadas. Reemplázalas en Credenciales SOL.',
+  secreto_sol_no_provisionado:
+    'El secreto SUITPAY_SOL_SIRE no existe. SuitPay no lo crea: hay que confirmar la región (fuera de Perú es un flujo transfronterizo, Ley 29733) y que los Data Access audit logs de Secret Manager estén activos, y recién entonces provisionarlo.',
+  sire_no_disponible:
+    'SUNAT no respondió la propuesta. Se puede volver a pedir más tarde.',
+  propuesta_pendiente:
+    'SUNAT todavía está armando el archivo. Consulta el mismo ticket, sin pedir otro.',
+  propuesta_no_interpretable:
+    'El archivo no tiene el formato de la propuesta. No se guardó nada.',
+  propuesta_no_cabe: 'La propuesta no cabe en un documento. No se guardó nada.',
+
   fallo_inesperado:
     'Ocurrió un fallo inesperado. Si vuelve a pasar, avisa al administrador.',
 }
@@ -186,6 +206,13 @@ const REINTENTABLE: Record<CodigoDeError, boolean> = {
 
   entrada_ya_registrada: false,
   solicitud_ya_resuelta: false,
+
+  credenciales_sire_invalidas: false, // pragma: allowlist secret
+  secreto_sol_no_provisionado: false, // pragma: allowlist secret
+  sire_no_disponible: true,
+  propuesta_pendiente: false, // pragma: allowlist secret
+  propuesta_no_interpretable: false, // pragma: allowlist secret
+  propuesta_no_cabe: false, // pragma: allowlist secret
 
   fallo_inesperado: true,
 }

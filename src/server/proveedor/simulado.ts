@@ -1,5 +1,6 @@
 import { exito, fallo, RASTRO_VACIO } from './interfaz.ts'
 import type {
+  ClienteEnviado,
   Contribuyente,
   DocumentoAnulado,
   DocumentoConsultado,
@@ -18,6 +19,7 @@ import type {
   Resultado,
   SerieEnProveedor,
 } from './interfaz.ts'
+import type { DesgloseTributario } from '../../domain/sire/desglose.ts'
 
 /**
  * Proveedor simulado.
@@ -93,6 +95,22 @@ export class ProveedorSimulado implements ProveedorDeEmision {
 
   /** Cola de comportamientos: el primero se usa una vez y se descarta. */
   private colaDeEmision: Comportamiento[] = []
+  private desgloseDeEmision: DesgloseTributario | null = null
+  private clienteEnviadoDeEmision: ClienteEnviado | null = {
+    tipoDocumento: 'SIN_DOCUMENTO',
+    numeroDocumento: '00000000',
+    denominacion: 'CLIENTE VARIOS',
+  }
+
+  /** El desglose que devolverá la próxima emisión exitosa. No se calcula. */
+  fijarDesglose(desglose: DesgloseTributario | null): void {
+    this.desgloseDeEmision = desglose
+  }
+
+  /** Lo que la emisión dirá que envió cuando la petición no trae cliente. */
+  fijarClienteEnviado(cliente: ClienteEnviado | null): void {
+    this.clienteEnviadoDeEmision = cliente
+  }
 
   private readonly emitidos = new Map<string, DocumentoDelSimulado>()
   private readonly establecimientos = new Map<string, Establecimiento>()
@@ -148,7 +166,6 @@ export class ProveedorSimulado implements ProveedorDeEmision {
     return [...this.establecimientos.values()]
   }
 
-
   // --- Observación --------------------------------------------------------
 
   get historial(): readonly RegistroDeLlamada[] {
@@ -180,7 +197,8 @@ export class ProveedorSimulado implements ProveedorDeEmision {
       momento: new Date(),
     })
 
-    const comportamiento = this.colaDeEmision.shift() ?? this.comportamientoDeEmision
+    const comportamiento =
+      this.colaDeEmision.shift() ?? this.comportamientoDeEmision
     const numero = peticion.numero ?? this.siguienteNumeroAsignado
 
     switch (comportamiento.tipo) {
@@ -212,15 +230,11 @@ export class ProveedorSimulado implements ProveedorDeEmision {
         // Contestó, pero con algo que no permite decidir. La clasificación
         // conservadora es indeterminado: cuesta una consulta, y equivocarse al
         // contrario cuesta un documento fiscal de más.
-        return fallo(
-          'indeterminado',
-          'respuesta_sin_forma_reconocible',
-          {
-            ...RASTRO_VACIO,
-            cuerpoOriginal: '<html>502 Bad Gateway</html>',
-            estadoHttp: 502,
-          },
-        )
+        return fallo('indeterminado', 'respuesta_sin_forma_reconocible', {
+          ...RASTRO_VACIO,
+          cuerpoOriginal: '<html>502 Bad Gateway</html>',
+          estadoHttp: 502,
+        })
 
       case 'acepta_pero_no_contesta': {
         // El documento SÍ queda registrado en el proveedor. Nosotros nunca lo
@@ -247,6 +261,9 @@ export class ProveedorSimulado implements ProveedorDeEmision {
           },
           referenciaExterna: `sim-${peticion.serie}-${numero}`,
           rastro: { ...RASTRO_VACIO, estadoHttp: 200 },
+          desglose: this.desgloseDeEmision,
+          clienteEnviado:
+            peticion.cliente === null ? this.clienteEnviadoDeEmision : null,
         })
       }
     }
@@ -262,7 +279,8 @@ export class ProveedorSimulado implements ProveedorDeEmision {
       momento: new Date(),
     })
 
-    const comportamiento = this.colaDeEmision.shift() ?? this.comportamientoDeEmision
+    const comportamiento =
+      this.colaDeEmision.shift() ?? this.comportamientoDeEmision
     const numero = peticion.numero ?? this.siguienteNumeroAsignado
 
     switch (comportamiento.tipo) {
@@ -377,7 +395,9 @@ export class ProveedorSimulado implements ProveedorDeEmision {
       case 'acepta_pero_no_contesta':
         return fallo('indeterminado', 'tiempo_de_espera_agotado', RASTRO_VACIO)
       case 'exito': {
-        const documento = this.emitidos.get(`${peticion.serie}-${peticion.numero}`)
+        const documento = this.emitidos.get(
+          `${peticion.serie}-${peticion.numero}`,
+        )
         if (documento !== undefined) documento.estado = 'anulado'
         return exito({
           estado: 'anulado',
@@ -408,7 +428,9 @@ export class ProveedorSimulado implements ProveedorDeEmision {
       case 'rechazo_definitivo':
         return fallo('rechazo_definitivo', 'consulta_invalida', RASTRO_VACIO)
       case 'exito': {
-        const documento = this.emitidos.get(`${peticion.serie}-${peticion.numero}`)
+        const documento = this.emitidos.get(
+          `${peticion.serie}-${peticion.numero}`,
+        )
         if (documento === undefined) {
           return exito({
             existe: false,
@@ -574,10 +596,18 @@ export class ProveedorSimulado implements ProveedorDeEmision {
       peticion.tipoDocumento !== 'factura' &&
       peticion.tipoDocumento !== 'guia'
     ) {
-      return fallo('rechazo_definitivo', 'tipo_sin_serie_en_proveedor', RASTRO_VACIO)
+      return fallo(
+        'rechazo_definitivo',
+        'tipo_sin_serie_en_proveedor',
+        RASTRO_VACIO,
+      )
     }
     if (!this.establecimientos.has(peticion.establecimientoId)) {
-      return fallo('rechazo_definitivo', 'establecimiento_inexistente', RASTRO_VACIO)
+      return fallo(
+        'rechazo_definitivo',
+        'establecimiento_inexistente',
+        RASTRO_VACIO,
+      )
     }
 
     const id = String(this.siguienteIdSerie)
