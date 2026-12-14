@@ -7,7 +7,11 @@
  * configurado y desde cuándo.
  *
  * SuitPay no crea el secreto: la región (Ley 29733) y los Data Access audit
- * logs se confirman antes de la primera Clave SOL real.
+ * logs se confirman antes de la primera Clave SOL real. Guardar exige que
+ * el secreto ya exista. La cuenta del runtime necesita, sobre ese secreto,
+ * secrets.get y versions.list (viewer), versions.access (secretAccessor) y
+ * versions.add (secretVersionAdder). No va en apphosting.yaml: se lee por
+ * la API, no como variable de entorno.
  */
 
 import { getApp } from 'firebase-admin/app'
@@ -96,6 +100,7 @@ export class AlmacenSecretManager implements AlmacenDeSecretosSol {
         json = null
       }
     }
+    if (respuesta.status === 403) fallar('secreto_sol_sin_permiso')
     return { status: respuesta.status, json }
   }
 

@@ -66,7 +66,9 @@ export const CODIGOS_DE_ERROR = {
 
   // --- SIRE ----------------------------------------------------------------
   credenciales_sire_invalidas: 'credenciales_sire_invalidas',
+  sire_alcance_desktop: 'sire_alcance_desktop',
   secreto_sol_no_provisionado: 'secreto_sol_no_provisionado',
+  secreto_sol_sin_permiso: 'secreto_sol_sin_permiso',
   sire_no_disponible: 'sire_no_disponible',
   propuesta_pendiente: 'propuesta_pendiente',
   propuesta_no_interpretable: 'propuesta_no_interpretable',
@@ -147,8 +149,12 @@ const MENSAJES: Record<CodigoDeError, string> = {
 
   credenciales_sire_invalidas:
     'Las credenciales SOL no son válidas o fueron revocadas. Reemplázalas en Credenciales SOL.',
+  sire_alcance_desktop:
+    'La aplicación en SUNAT SOL debe tener alcance Desktop.',
   secreto_sol_no_provisionado:
     'El secreto SUITPAY_SOL_SIRE no existe. SuitPay no lo crea: hay que confirmar la región (fuera de Perú es un flujo transfronterizo, Ley 29733) y que los Data Access audit logs de Secret Manager estén activos, y recién entonces provisionarlo.',
+  secreto_sol_sin_permiso:
+    'El servidor no puede usar el secreto de las credenciales SOL. La cuenta del servidor necesita los roles secretAccessor, secretVersionAdder y viewer sobre ese secreto.',
   sire_no_disponible:
     'SUNAT no respondió la propuesta. Se puede volver a pedir más tarde.',
   propuesta_pendiente:
@@ -208,7 +214,9 @@ const REINTENTABLE: Record<CodigoDeError, boolean> = {
   solicitud_ya_resuelta: false,
 
   credenciales_sire_invalidas: false, // pragma: allowlist secret
+  sire_alcance_desktop: false, // pragma: allowlist secret
   secreto_sol_no_provisionado: false, // pragma: allowlist secret
+  secreto_sol_sin_permiso: false, // pragma: allowlist secret
   sire_no_disponible: true,
   propuesta_pendiente: false, // pragma: allowlist secret
   propuesta_no_interpretable: false, // pragma: allowlist secret

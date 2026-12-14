@@ -6,8 +6,11 @@
  *   POST https://api-seguridad.sunat.gob.pe/v1/clientessol/{client_id}/oauth2/token/
  *   grant_type=password, scope=https://api-sire.sunat.gob.pe,
  *   username={RUC}{USUARIO}, password=Clave SOL.
- * SUNAT no publica la duración del token: se guarda en memoria hasta que
- * una llamada responde 401. Entonces se pide otro, una sola vez.
+ * El token trae expires_in (3600 en la prueba en vivo del 12/12/2026). Se
+ * reusa en este proceso hasta un minuto antes de ese plazo. Dos tokens
+ * conviven, pero la credencial la comparte otro sistema: no se pide uno
+ * por request. Si api-sire responde 401 con un token recién emitido, el
+ * alcance de la aplicación en SOL es Web y no Desktop.
  *
  * Propuesta RVIE: servicio 5.18 del mismo manual.
  *   GET https://api-sire.sunat.gob.pe/v1/contribuyente/migeigv/libros/rvie/propuesta/web/propuesta/{per}/exportapropuesta?codTipoArchivo=0
@@ -32,6 +35,14 @@ const LIBRO_RVIE = '140000'
 const LIBRO_RCE = '080000'
 
 const ESPERAS_MS = [400, 800, 1600] as const
+/** Un minuto antes de expires_in. La prueba en vivo devolvió 3600 s. */
+const MARGEN_TOKEN_MS = 60_000
+const VIDA_POR_OMISION_S = 3_600
+
+interface TokenEnMemoria {
+  readonly valor: string
+  readonly venceEn: number
+}
 
 export interface CredencialesConRuc extends CredencialesSol {
   readonly ruc: string
@@ -58,6 +69,7 @@ export interface DependenciasDelCliente {
   readonly credenciales: () => Promise<CredencialesConRuc>
   readonly fetch: typeof fetch
   readonly dormir?: (ms: number) => Promise<void>
+  readonly ahora?: () => number
   /** Cuántas veces se consulta el ticket antes de devolverlo como pendiente. */
   readonly consultasDeTicket?: number
 }
@@ -153,6 +165,10 @@ export function urlToken(clientId: string): string {
   return `${SEGURIDAD}/${encodeURIComponent(clientId)}/oauth2/token/`
 }
 
+export function urlPeriodosOmisos(codLibro: string): string {
+  return `${SIRE}/rvierce/padron/web/omisos/${codLibro}/periodos`
+}
+
 export function urlExportarRvie(periodoSunat: string): string {
   return `${SIRE}/rvie/propuesta/web/propuesta/${periodoSunat}/exportapropuesta?codTipoArchivo=0`
 }
@@ -208,13 +224,21 @@ function sePuedeDescargar(ticket: TicketLeido): boolean {
 }
 
 export class ClienteSire {
-  private tokenEnMemoria: string | null = null
+  private tokenEnMemoria: TokenEnMemoria | null = null
   private readonly dormir: (ms: number) => Promise<void>
+  private readonly ahora: () => number
   private readonly consultas: number
 
   constructor(private readonly deps: DependenciasDelCliente) {
     this.dormir = deps.dormir ?? dormirPorDefecto
+    this.ahora = deps.ahora ?? (() => Date.now())
     this.consultas = deps.consultasDeTicket ?? 3
+  }
+
+  /** Pide token y consulta los periodos RVIE. No devuelve el cuerpo. */
+  async probarConexion(): Promise<void> {
+    const respuesta = await this.pedir(urlPeriodosOmisos(LIBRO_RVIE))
+    await respuesta.body?.cancel()
   }
 
   async descargarRvie(periodoSunat: string): Promise<DescargaDePropuesta> {
@@ -319,8 +343,15 @@ export class ClienteSire {
     return { pendiente: false, numTicket, texto: textoPlano } // pragma: allowlist secret
   }
 
-  private async token(): Promise<string> {
-    if (this.tokenEnMemoria !== null) return this.tokenEnMemoria
+  private async token(): Promise<{
+    valor: string
+    recienEmitido: boolean
+  }> {
+    const ahora = this.ahora()
+    const guardado = this.tokenEnMemoria
+    if (guardado !== null && ahora < guardado.venceEn) {
+      return { valor: guardado.valor, recienEmitido: false } // pragma: allowlist secret
+    }
     const credenciales = await this.deps.credenciales()
     const cuerpo = new URLSearchParams({
       grant_type: 'password',
@@ -344,12 +375,20 @@ export class ClienteSire {
       fallar('credenciales_sire_invalidas')
     }
     if (!respuesta.ok) fallar('sire_no_disponible')
-    const json = (await respuesta.json()) as { access_token?: unknown }
+    const json = (await respuesta.json()) as {
+      access_token?: unknown
+      expires_in?: unknown
+    }
     if (typeof json.access_token !== 'string' || json.access_token === '') {
       fallar('credenciales_sire_invalidas')
     }
-    this.tokenEnMemoria = json.access_token
-    return json.access_token
+    const vidaMs = segundosDe(json.expires_in) * 1000
+    const margen = Math.min(MARGEN_TOKEN_MS, Math.floor(vidaMs / 2))
+    this.tokenEnMemoria = {
+      valor: json.access_token,
+      venceEn: ahora + vidaMs - margen,
+    }
+    return { valor: json.access_token, recienEmitido: true }
   }
 
   private async pedir(url: string): Promise<Response> {
@@ -357,11 +396,11 @@ export class ClienteSire {
   }
 
   private async enviar(url: string, puedeRenovar: boolean): Promise<Response> {
-    const token = await this.token()
-    const respuesta = await this.conBackoff(url, token)
+    const acceso = await this.token()
+    const respuesta = await this.conBackoff(url, acceso.valor)
     if (respuesta.status === 401) {
       this.tokenEnMemoria = null
-      if (!puedeRenovar) fallar('credenciales_sire_invalidas')
+      if (acceso.recienEmitido || !puedeRenovar) fallar('sire_alcance_desktop')
       return this.enviar(url, false) // pragma: allowlist secret
     }
     if (!respuesta.ok) fallar('sire_no_disponible')
@@ -386,6 +425,13 @@ export class ClienteSire {
     }
     return respuesta ?? fallar('sire_no_disponible')
   }
+}
+
+function segundosDe(valor: unknown): number {
+  if (typeof valor === 'number' && Number.isFinite(valor) && valor > 0) {
+    return valor
+  }
+  return VIDA_POR_OMISION_S
 }
 
 function esZip(bytes: Uint8Array): boolean {

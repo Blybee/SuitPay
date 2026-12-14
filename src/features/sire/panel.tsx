@@ -26,6 +26,7 @@ import {
   exportarRvieFn,
   guardarCredencialesSireFn,
   guardarProveedorSireFn,
+  probarConexionSireFn,
   importarRceFn,
   importarRvieFn,
   leerRceFn,
@@ -222,7 +223,7 @@ function totalDe(fila: Record<string, unknown>): number {
 }
 
 function esDeCredenciales(mensaje: string): boolean {
-  return /credenciales SOL|Clave SOL|SUITPAY_SOL/i.test(mensaje)
+  return /credenciales SOL|Clave SOL|SUITPAY_SOL|alcance Desktop/i.test(mensaje)
 }
 
 function coincideTipo(aviso: AvisoDeCruce, tipo: string): boolean {
@@ -1667,6 +1668,10 @@ function Credenciales({
   const [errores, setErrores] = useState<ErroresDeCredencial>({})
   const [confirmar, setConfirmar] = useState(false) // pragma: allowlist secret
   const [intento, setIntento] = useState(0)
+  const [probando, setProbando] = useState(false) // pragma: allowlist secret
+  const [resultadoConexion, setResultadoConexion] = useState<string | null>(
+    null,
+  )
   const estado = useRef<HTMLParagraphElement>(null)
   const usuarioRef = useRef<HTMLInputElement>(null)
   const claveRef = useRef<HTMLInputElement>(null)
@@ -1789,7 +1794,30 @@ function Credenciales({
     void guardar(datos)
   }
 
-  const formularioBloqueado = lectura !== 'lista' || ocupado
+  async function probar(): Promise<void> {
+    if (demostracion) {
+      setResultadoConexion('La demostración no consulta SUNAT.')
+      return
+    }
+    setProbando(true)
+    setResultadoConexion(null)
+    try {
+      const respuesta = await probarConexionSireFn()
+      if (!respuesta.ok || respuesta.valor?.conectado !== true) {
+        setResultadoConexion(
+          respuesta.error?.mensaje ?? 'No se pudo probar la conexión.',
+        )
+        return
+      }
+      setResultadoConexion('SUNAT aceptó la conexión.')
+    } catch {
+      setResultadoConexion('No se pudo probar la conexión.')
+    } finally {
+      setProbando(false) // pragma: allowlist secret
+    }
+  }
+
+  const formularioBloqueado = lectura !== 'lista' || ocupado || probando
   const cuando = fechaLima(vista?.actualizadaEn ?? null)
 
   return (
@@ -1954,6 +1982,46 @@ function Credenciales({
                 ? 'Reemplazar'
                 : 'Guardar'}
           </Boton>
+          <Boton
+            type="button"
+            variante="secundario"
+            tamano="compacto"
+            className="justify-self-start"
+            disabled={formularioBloqueado || vista?.configurada !== true}
+            aria-busy={probando || undefined}
+            onClick={() => void probar()}
+          >
+            {probando ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : null}
+            {probando ? 'Probando…' : 'Probar conexión'}
+          </Boton>
+          <p className="text-sm text-desvaida">
+            Prueba el token guardado contra SUNAT. No muestra la clave ni el
+            token.
+          </p>
+          <div
+            className="grid transition-[grid-template-rows] duration-media ease-salida motion-reduce:transition-none"
+            style={{
+              gridTemplateRows: resultadoConexion === null ? '0fr' : '1fr',
+            }}
+          >
+            <div className="min-h-0 overflow-hidden">
+              {resultadoConexion !== null ? (
+                <p
+                  role="status"
+                  data-testid="resultado-conexion"
+                  className={
+                    resultadoConexion === 'SUNAT aceptó la conexión.'
+                      ? 'pt-1 text-sm text-tinta'
+                      : 'pt-1 text-sm text-aviso'
+                  }
+                >
+                  {resultadoConexion}
+                </p>
+              ) : null}
+            </div>
+          </div>
         </form>
       </div>
       <Modal
