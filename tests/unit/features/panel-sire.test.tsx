@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AvisoDeCruce } from '../../../src/domain/sire/cruce.ts'
 import type { FilaRvie } from '../../../src/domain/sire/rvie.ts'
 import { PanelSire } from '../../../src/features/sire/panel.tsx'
+import { CLAVE_SESION_DEMO } from '../../../src/features/sire/sireDemo.ts'
 import {
   avisosSireFn,
   consultarTicketSireFn,
   exportarRvieFn,
   guardarCredencialesSireFn,
   guardarProveedorSireFn,
+  probarConexionSireFn,
   importarRceFn,
   importarRvieFn,
   leerRceFn,
@@ -25,6 +27,7 @@ vi.mock('../../../src/features/sire/sire.funciones.ts', () => ({
   avisosSireFn: vi.fn(),
   verCredencialesSireFn: vi.fn(),
   guardarCredencialesSireFn: vi.fn(),
+  probarConexionSireFn: vi.fn(),
   importarRvieFn: vi.fn(),
   importarRceFn: vi.fn(),
   pedirRvieFn: vi.fn(),
@@ -87,6 +90,8 @@ function propuestaConFila(): Awaited<ReturnType<typeof leerRvieFn>> {
 
 describe('Panel SIRE', () => {
   beforeEach(() => {
+    sessionStorage.removeItem(CLAVE_SESION_DEMO)
+    vi.mocked(probarConexionSireFn).mockClear()
     leerVentas.mockResolvedValue({ ok: true, valor: null })
     leerCompras.mockResolvedValue({ ok: true, valor: null })
     avisos.mockResolvedValue({ ok: true, valor: [] })
@@ -358,5 +363,115 @@ describe('Panel SIRE', () => {
     ).toBeEnabled()
     expect(screen.queryByText(TEXTO_VACIO)).toBeNull()
     expect(screen.getByTestId('resumen-cruce')).toBeTruthy()
+  })
+
+  it('Probar conexión queda apagado hasta que hay credenciales guardadas', async () => {
+    const usuario = userEvent.setup()
+    const probar = vi.mocked(probarConexionSireFn)
+    render(<PanelSire />)
+    await usuario.click(
+      await screen.findByRole('tab', { name: 'Credenciales SOL' }),
+    )
+    expect(await screen.findByText('Sin credenciales')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Probar conexión' }),
+    ).toBeDisabled()
+    expect(probar).not.toHaveBeenCalled()
+  })
+
+  it('Probar conexión muestra el texto fijo y no el valor que venga en la respuesta', async () => {
+    const usuario = userEvent.setup()
+    verCredenciales.mockResolvedValue({
+      ok: true,
+      valor: {
+        configurada: true,
+        actualizadaEn: '2026-03-01T00:00:00.000Z',
+        ruc: '20100070970',
+        razonSocial: 'EMPRESA EJEMPLO',
+        versionEmpresa: 1,
+      },
+    })
+    const probar = vi.mocked(probarConexionSireFn)
+    probar.mockResolvedValue({
+      ok: true,
+      valor: Object.assign(
+        { conectado: true as const },
+        { access_token: 'TOKEN-QUE-NO-DEBE-VERSE' },
+      ),
+    })
+    render(<PanelSire />)
+    await usuario.click(
+      await screen.findByRole('tab', { name: 'Credenciales SOL' }),
+    )
+    expect(await screen.findByText(/Configurada/)).toBeTruthy()
+    await usuario.click(screen.getByRole('button', { name: 'Probar conexión' }))
+    expect(probar).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId('resultado-conexion')).toHaveTextContent(
+      'SUNAT aceptó la conexión.',
+    )
+    expect(document.body.textContent).not.toContain('TOKEN-QUE-NO-DEBE-VERSE')
+  })
+
+  it('Probar conexión muestra el alcance Desktop cuando SUNAT responde eso', async () => {
+    const usuario = userEvent.setup()
+    verCredenciales.mockResolvedValue({
+      ok: true,
+      valor: {
+        configurada: true,
+        actualizadaEn: '2026-03-01T00:00:00.000Z',
+        ruc: '20100070970',
+        razonSocial: 'EMPRESA EJEMPLO',
+        versionEmpresa: 1,
+      },
+    })
+    vi.mocked(probarConexionSireFn).mockResolvedValue({
+      ok: false, // pragma: allowlist secret
+      error: {
+        codigo: 'sire_alcance_desktop',
+        mensaje: 'La aplicación en SUNAT SOL debe tener alcance Desktop.',
+        reintentable: false, // pragma: allowlist secret
+      },
+    })
+    render(<PanelSire />)
+    await usuario.click(
+      await screen.findByRole('tab', { name: 'Credenciales SOL' }),
+    )
+    expect(await screen.findByText(/Configurada/)).toBeTruthy()
+    await usuario.click(screen.getByRole('button', { name: 'Probar conexión' }))
+    expect(await screen.findByTestId('resultado-conexion')).toHaveTextContent(
+      'La aplicación en SUNAT SOL debe tener alcance Desktop.',
+    )
+    expect(screen.queryByText('SUNAT aceptó la conexión.')).toBeNull()
+  })
+
+  it('la demostración no llama al servidor al probar la conexión', async () => {
+    const usuario = userEvent.setup()
+    const probar = vi.mocked(probarConexionSireFn)
+    render(<PanelSire demo="1" />)
+    await usuario.click(
+      await screen.findByRole('tab', { name: 'Credenciales SOL' }),
+    )
+    await usuario.click(screen.getByRole('button', { name: 'Probar conexión' }))
+    expect(probar).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('resultado-conexion')).toHaveTextContent(
+      'La demostración no consulta SUNAT.',
+    )
+  })
+
+  it('un 401 de alcance lleva a Credenciales desde el libro', async () => {
+    const usuario = userEvent.setup()
+    pedirVentas.mockResolvedValue({
+      ok: false, // pragma: allowlist secret
+      error: {
+        codigo: 'sire_alcance_desktop',
+        mensaje: 'La aplicación en SUNAT SOL debe tener alcance Desktop.',
+        reintentable: false, // pragma: allowlist secret
+      },
+    })
+    render(<PanelSire />)
+    await usuario.click(screen.getByRole('button', { name: 'Pedir a SUNAT' }))
+    expect(
+      await screen.findByRole('button', { name: 'Revisar credenciales SOL' }),
+    ).toBeTruthy()
   })
 })

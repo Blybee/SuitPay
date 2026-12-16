@@ -71,6 +71,9 @@ test('las credenciales se guardan y la respuesta no trae el valor', async ({
   await entrarComoAdministradorE2E(page)
   await page.goto('/administracion/sire')
   await page.getByRole('tab', { name: 'Credenciales SOL' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Probar conexión' }),
+  ).toBeDisabled()
   await page.getByLabel('Usuario SOL').fill('USUARIOE2E')
   await page.getByLabel('Clave SOL').fill(CLAVE_SOL)
   await page.getByLabel('Client id').fill('client-id-e2e-0001')
@@ -90,6 +93,10 @@ test('las credenciales se guardan y la respuesta no trae el valor', async ({
   await expect(page.getByTestId('estado-credenciales')).toContainText(
     'Configurada',
   )
+  // No se pulsa: la semilla usa el RUC de la empresa y esta VM no llama a SUNAT con él.
+  await expect(
+    page.getByRole('button', { name: 'Probar conexión' }),
+  ).toBeEnabled()
   await expect(page.getByLabel('Clave SOL')).toHaveValue('')
   await expect(page.getByLabel('Client secret')).toHaveValue('')
   await expect(page.getByText(CLAVE_SOL)).toHaveCount(0)

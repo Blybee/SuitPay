@@ -94,6 +94,16 @@ export async function verCredenciales(
   }
 }
 
+export async function probarConexion(opciones?: {
+  base?: Firestore
+  cliente?: ClienteSire
+}): Promise<{ conectado: true }> {
+  const base = opciones?.base ?? bd()
+  const cliente = opciones?.cliente ?? (await clienteConCredenciales(base))
+  await cliente.probarConexion()
+  return { conectado: true }
+}
+
 export async function guardarCredenciales(opciones: {
   credenciales: CredencialesSol
   autorId: string

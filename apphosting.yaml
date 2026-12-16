@@ -88,6 +88,9 @@ env:
     availability: [RUNTIME]
 
   # --- Secretos -----------------------------------------------------------
+  # SUITPAY_SOL_SIRE no va aquí. Las credenciales SOL se leen por la API de
+  # Secret Manager (src/server/sire/secretos.ts), no como variable de entorno.
+  # Inyectarlas en el runtime las dejaría en la memoria del proceso como env.
 
   # Autoriza a emitir comprobantes bajo el RUC de la empresa. El secreto más
   # sensible del sistema.

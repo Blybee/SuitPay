@@ -23,6 +23,7 @@ import {
   importarRvieDesdeApi,
   importarRvieDesdeTexto,
   consultarTicket,
+  probarConexion,
   verCredenciales,
 } from '../../server/sire/operaciones.ts'
 import type {
@@ -92,6 +93,17 @@ export const verCredencialesSireFn = createServerFn({ method: 'POST' }).handler(
     try {
       await admin()
       return { ok: true, valor: await verCredenciales() }
+    } catch (error) {
+      return responder(error)
+    }
+  },
+)
+
+export const probarConexionSireFn = createServerFn({ method: 'POST' }).handler(
+  async (): Promise<Respuesta<{ conectado: true }>> => {
+    try {
+      await admin()
+      return { ok: true, valor: await probarConexion() }
     } catch (error) {
       return responder(error)
     }

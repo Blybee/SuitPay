@@ -59,4 +59,32 @@ describe('credenciales SOL', () => {
     expect(posts).toEqual([])
     expect(ID_SECRETO_SOL).toBe('SUITPAY_SOL_SIRE')
   })
+
+  it('un 403 de Secret Manager no se informa como caída de SUNAT ni crea el secreto', async () => {
+    const posts: string[] = []
+    const fetchImpl: typeof fetch = async (entrada, init) => {
+      if (init?.method === 'POST') posts.push(String(entrada))
+      return new Response(
+        JSON.stringify({ payload: { data: 'SECRETO-EN-EL-ERROR' } }),
+        { status: 403 },
+      )
+    }
+    const almacen = new AlmacenSecretManager({
+      projectId: 'demo-suitpay',
+      token: async () => 'token-de-prueba',
+      fetch: fetchImpl,
+    })
+    const error = await almacen.guardar(CREDENCIALES).then(
+      () => null,
+      (atrapado: unknown) => atrapado,
+    )
+    expect(error).toBeInstanceOf(ErrorDeSuitPay)
+    const suit = error as ErrorDeSuitPay
+    expect(suit.codigo).toBe('secreto_sol_sin_permiso')
+    expect(suit.mensajeParaVendedor).toContain('secretAccessor')
+    expect(suit.mensajeParaVendedor).toContain('secretVersionAdder')
+    expect(suit.message).not.toContain('SECRETO-EN-EL-ERROR')
+    expect(suit.message).not.toContain('SUNAT no respondió')
+    expect(posts).toEqual([])
+  })
 })
