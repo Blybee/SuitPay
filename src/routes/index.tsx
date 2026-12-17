@@ -69,7 +69,10 @@ import {
   compartirComprobante,
   reimprimir,
 } from '../features/emision/reimprimir.ts'
-import { usarNotificaciones } from '../features/notificaciones/almacen.ts'
+import {
+  mostrarNotificacion,
+  usarNotificaciones,
+} from '../features/notificaciones/almacen.ts'
 import {
   lineasCalculadas,
   sePuedeEmitir,
@@ -109,6 +112,11 @@ import {
   CabecerasDeColumna,
   LineaPedido,
 } from '../ui/componentes/LineaPedido.tsx'
+import { atajoDeHerramientas } from '../features/pedido/atajos.ts'
+import {
+  DividirPedido,
+  mensajeSiNoSePuedeDividir,
+} from '../features/pedido/dividir.tsx'
 import { Modal } from '../ui/componentes/Modal.tsx'
 import {
   CuerpoPestana,
@@ -159,6 +167,11 @@ function Mostrador() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const entradaRef = useRef<MangoDeCinta>(null)
+  const herramientasRef = useRef<{
+    pestana: PestanaMostrador
+    abrir: () => void
+    capturar: () => void
+  } | null>(null)
   const [pestana, setPestana] = useState<PestanaMostrador>('pedido')
   const [medioPago, setMedioPago] = useState('efectivo')
   const [seriesCabecera, setSeriesCabecera] = useState<SeriesEnCabecera>({
@@ -211,6 +224,7 @@ function Mostrador() {
     readonly tipo: 'existente' | 'nueva'
     readonly vez: number
   } | null>(null)
+  const [dividiendo, setDividiendo] = useState(false)
   const [borradorGuia, setBorradorGuia] = useState<BorradorDeGuia | null>(null)
   const [altaTransportistaRuc, setAltaTransportistaRuc] = useState<
     string | null
@@ -261,6 +275,21 @@ function Mostrador() {
 
   useEffect(() => {
     registrarInyeccionDeCapturaParaPruebas()
+  }, [])
+
+  useEffect(() => {
+    function alTecla(evento: KeyboardEvent): void {
+      const actual = herramientasRef.current
+      if (actual === null || actual.pestana !== 'pedido') return
+      if (document.querySelector('dialog[open]')) return
+      const atajo = atajoDeHerramientas(evento)
+      if (atajo === null) return
+      evento.preventDefault()
+      if (atajo === 'dividir') actual.abrir()
+      else actual.capturar()
+    }
+    document.addEventListener('keydown', alTecla)
+    return () => document.removeEventListener('keydown', alTecla)
   }, [])
 
   function registrarAvisoInventario(codigo: string, aviso: string | null): void {
@@ -787,6 +816,15 @@ function Mostrador() {
     }
   }
 
+  function abrirDivision(): void {
+    const mensaje = mensajeSiNoSePuedeDividir(pedido.lineas.length)
+    if (mensaje !== null) {
+      mostrarNotificacion({ tono: 'info', mensaje })
+      return
+    }
+    setDividiendo(true)
+  }
+
   async function capturarListaDelPedido(): Promise<void> {
     if (capturandoPedido || pedido.lineas.length === 0) return
     setCapturandoPedido(true)
@@ -800,6 +838,14 @@ function Mostrador() {
     } finally {
       setCapturandoPedido(false)
     }
+  }
+
+  herramientasRef.current = {
+    pestana,
+    abrir: abrirDivision,
+    capturar: () => {
+      void capturarListaDelPedido()
+    },
   }
 
   function convertirVecinoEnPedido(origen: {
@@ -976,7 +1022,9 @@ function Mostrador() {
         local: null,
         establecimientoId: null,
       }
-      usarPedido.getState().vaciar()
+      // No es vaciar(): borra el documento del slot y, al recargar, el otro
+      // workspace no vuelve. Reiniciar deja el documento vacío y el par intacto.
+      usarPedido.getState().reiniciarSlotActivo()
       limpiarContextoDeCotizacionEnCabecera()
       setAvisoCotizacion(null)
       void queryClient.invalidateQueries({
@@ -1263,45 +1311,54 @@ function Mostrador() {
           />
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
-            <CabecerasDeColumna numeroDeLineas={pedido.lineas.length} />
-            <ul>
-              {lineas.map((linea, indice) => (
-                <LineaPedido
-                  key={`${linea.codigo}-${indice}`}
-                  linea={linea}
-                  indice={indice}
-                  precioDeCatalogo={
-                    catalogo.productoPorCodigo(linea.codigo)?.precio
-                  }
-                  onCambiarCantidad={(cantidad) =>
-                    pedido.cambiarCantidad(indice, cantidad)
-                  }
-                  onCambiarPrecio={(precio) =>
-                    pedido.cambiarPrecio(indice, precio)
-                  }
-                  onQuitar={() => pedido.quitarLinea(indice)}
-                  onVolverAlBuscador={() => entradaRef.current?.enfocar()}
-                  resaltar={
-                    lineaSenalada?.tipo === 'existente' &&
-                    lineaSenalada.codigo === linea.codigo
-                  }
-                  onFinResalte={() => {
-                    setLineaSenalada((prev) =>
-                      prev?.tipo === 'existente' &&
-                      prev.codigo === linea.codigo
-                        ? null
-                        : prev,
-                    )
-                  }}
-                  enfocarCantidad={
-                    lineaSenalada?.tipo === 'nueva' &&
-                    lineaSenalada.codigo === linea.codigo
-                  }
-                  senal={lineaSenalada?.vez ?? 0}
-                  avisoInventario={avisosInventario.get(linea.codigo) ?? null}
-                />
-              ))}
-            </ul>
+            <DividirPedido
+              lineas={pedido.lineas}
+              abierto={dividiendo}
+              onAbierto={setDividiendo}
+            />
+            {dividiendo ? null : (
+              <>
+                <CabecerasDeColumna numeroDeLineas={pedido.lineas.length} />
+                <ul>
+                  {lineas.map((linea, indice) => (
+                    <LineaPedido
+                      key={`${linea.codigo}-${indice}`}
+                      linea={linea}
+                      indice={indice}
+                      precioDeCatalogo={
+                        catalogo.productoPorCodigo(linea.codigo)?.precio
+                      }
+                      onCambiarCantidad={(cantidad) =>
+                        pedido.cambiarCantidad(indice, cantidad)
+                      }
+                      onCambiarPrecio={(precio) =>
+                        pedido.cambiarPrecio(indice, precio)
+                      }
+                      onQuitar={() => pedido.quitarLinea(indice)}
+                      onVolverAlBuscador={() => entradaRef.current?.enfocar()}
+                      resaltar={
+                        lineaSenalada?.tipo === 'existente' &&
+                        lineaSenalada.codigo === linea.codigo
+                      }
+                      onFinResalte={() => {
+                        setLineaSenalada((prev) =>
+                          prev?.tipo === 'existente' &&
+                          prev.codigo === linea.codigo
+                            ? null
+                            : prev,
+                        )
+                      }}
+                      enfocarCantidad={
+                        lineaSenalada?.tipo === 'nueva' &&
+                        lineaSenalada.codigo === linea.codigo
+                      }
+                      senal={lineaSenalada?.vez ?? 0}
+                      avisoInventario={avisosInventario.get(linea.codigo) ?? null}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
 
           {avisoCotizacion !== null || origenCargado !== null ? (
@@ -1348,6 +1405,7 @@ function Mostrador() {
             proveedorCaido={proveedorCaido}
             sinRed={sinRed}
             onCapturarLista={() => void capturarListaDelPedido()}
+            onDividir={abrirDivision}
             capturandoLista={capturandoPedido}
             puedeCapturarLista={pedido.lineas.length > 0}
           />

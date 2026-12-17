@@ -28,9 +28,12 @@ case "$FEATURE" in
   fotografia)
     CMD="playwright test tests/e2e/fotografia.spec.ts --project=escritorio"
     ;;
+  dividir-pedido)
+    CMD="playwright test tests/e2e/dividir-pedido.spec.ts --project=escritorio"
+    ;;
   *)
     echo "FALLO  Feature desconocida: $FEATURE" >&2
-    echo "Valores: pedido | pedido-emitir | vecinos | cotizaciones-guia | dictado | fotografia" >&2
+    echo "Valores: pedido | pedido-emitir | vecinos | cotizaciones-guia | dictado | fotografia | dividir-pedido" >&2
     exit 1
     ;;
 esac
