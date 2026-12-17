@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore'
 import type { Timestamp } from 'firebase/firestore'
+import type { Local } from '../../domain/locales/mapa.ts'
 import {
   cantidadDeDias,
   horariosDesde,
   isoDeDia,
+  sucursalDeFichaje,
 } from '../../domain/fichaje/reglas.ts'
-import type { HorarioSemanal } from '../../domain/fichaje/reglas.ts'
-import type { EstadoDeMarca } from '../../domain/fichaje/reglas.ts'
+import type {
+  EstadoDeMarca,
+  HorarioSemanal,
+} from '../../domain/fichaje/reglas.ts'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
 
 export interface SolicitudPendiente {
   readonly id: string
   readonly nombre: string
+  readonly sucursal: Local
   readonly solicitadaEn: Date | null
 }
 
@@ -20,6 +25,7 @@ export interface MarcaAprobada {
   readonly id: string
   readonly nombre: string
   readonly nombreClave: string
+  readonly sucursal: Local
   readonly diaLima: string
   readonly estadoDia: EstadoDeMarca
   readonly horaEntrada: Date | null
@@ -31,6 +37,7 @@ export interface MarcaAprobada {
 export interface UltimoRegistro {
   readonly nombre: string
   readonly folio: number
+  readonly sucursal: Local
   readonly diaLima: string
   readonly hora: string
   readonly estadoDia: EstadoDeMarca
@@ -84,6 +91,7 @@ export function usarColaFichaje(): {
         const lista = instantanea.docs.map((documento) => ({
           id: documento.id,
           nombre: String(documento.get('nombre') ?? ''),
+          sucursal: sucursalDeFichaje(documento.get('sucursal')),
           solicitadaEn: aFecha(documento.get('solicitadaEn')),
         }))
         lista.sort(
@@ -136,6 +144,7 @@ export function usarMesFichaje(
                 id: documento.id,
                 nombre: String(documento.get('nombre') ?? ''),
                 nombreClave: String(documento.get('nombreClave') ?? ''),
+                sucursal: sucursalDeFichaje(documento.get('sucursal')),
                 diaLima,
                 estadoDia: estado,
                 horaEntrada: aFecha(documento.get('horaEntrada')),
@@ -217,6 +226,7 @@ export function usarUltimoFichaje(): UltimoRegistro | null {
         setUltimo({
           nombre: String(instantanea.get('nombre') ?? ''),
           folio: typeof folio === 'number' ? folio : 0,
+          sucursal: sucursalDeFichaje(instantanea.get('sucursal')),
           diaLima: String(instantanea.get('diaLima') ?? ''),
           hora: String(instantanea.get('hora') ?? ''),
           estadoDia: estado,

@@ -1,5 +1,5 @@
 import type { Rol } from './almacen.ts'
-import { elJefeDebeAbandonarLaRuta } from './destino.ts'
+import { elJefeDebeAbandonarLaRuta, esRutaPublicaDeFichar } from './destino.ts'
 
 /**
  * Qué pinta la cáscara.
@@ -25,7 +25,8 @@ export function vistaDeCascaron(entrada: {
   readonly rol: Rol | null
 }): VistaDeCascaron {
   const publica =
-    entrada.pathnameDestino === '/acceso' || entrada.pathnameDestino === '/fichar'
+    entrada.pathnameDestino === '/acceso' ||
+    esRutaPublicaDeFichar(entrada.pathnameDestino)
   if (publica) return 'publica'
   if (entrada.cargandoSesion) return 'cargando'
   if (entrada.sinSesion) return 'ir-a-acceso'

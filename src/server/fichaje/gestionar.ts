@@ -2,9 +2,11 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import type { DocumentData, DocumentSnapshot } from 'firebase-admin/firestore'
 import { diaEnLima } from '../../domain/anulacion/ventana.ts'
 import { planificarLoteManual } from '../../domain/fichaje/lote-manual.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import {
   claveDeNombre,
-  estadoPorHoraDeEntrada,
+  estadoAlAprobar,
   horaDeEntradaDe,
   horariosDesde,
   indiceDeSemanaEnLima,
@@ -12,6 +14,7 @@ import {
   minutosDelDiaEnLima,
   nombreParaMostrar,
   semanaCompleta,
+  sucursalDeFichaje,
 } from '../../domain/fichaje/reglas.ts'
 import type { EstadoDeMarca } from '../../domain/fichaje/reglas.ts'
 import { fallar } from '../errores.ts'
@@ -35,6 +38,7 @@ export interface AltaManual {
   readonly hora: string
   readonly estado: EstadoDeMarca
   readonly observacion: string
+  readonly sucursal?: Local
 }
 
 export interface AltaManualVariosDias {
@@ -43,6 +47,7 @@ export interface AltaManualVariosDias {
   readonly hora: string
   readonly estado: EstadoDeMarca
   readonly observacion: string
+  readonly sucursal?: Local
 }
 
 export interface ResultadoDeLoteManual {
@@ -101,6 +106,13 @@ function ultimoNumero(datos: DocumentData | undefined): number {
   return typeof datos?.['ultimoNumero'] === 'number' ? datos['ultimoNumero'] : 0
 }
 
+/** La omisión es Lampa. Un valor que no es local se rechaza. */
+function sucursalEscrita(valor: unknown): Local {
+  if (valor === undefined) return 'lampa'
+  if (!esLocal(valor)) fallar('peticion_invalida', { campo: 'sucursal' })
+  return valor
+}
+
 function reservaDeDia(clave: string, dia: string) {
   return bd().collection(COLECCIONES.fichajeReservas).doc(`${clave}__${dia}`)
 }
@@ -111,9 +123,11 @@ function candadoPendiente(clave: string) {
 
 export async function solicitarEntrada(
   crudo: string,
+  sucursalEntrada?: Local,
 ): Promise<ResultadoDeSolicitud> {
   const nombre = nombreParaMostrar(crudo)
   if (nombre === null) fallar('peticion_invalida', { campo: 'nombre' })
+  const sucursal = sucursalEscrita(sucursalEntrada)
   const clave = claveDeNombre(nombre)
 
   const id = await bd().runTransaction(async (tx) => {
@@ -128,6 +142,7 @@ export async function solicitarEntrada(
     tx.set(ref, {
       nombre,
       nombreClave: clave,
+      sucursal,
       origen: 'solicitud',
       estadoSolicitud: 'pendiente',
       solicitadaEn: FieldValue.serverTimestamp(),
@@ -216,18 +231,26 @@ export async function aprobarSolicitudes(
     const horarios = horariosDesde(rosterSnap.get('horarios'))
     let ultimoNombre = ''
     let ultimoEstado: EstadoDeMarca = 'presente'
+    let ultimoSucursal: Local = 'lampa'
 
     for (const cada of libres) {
       folio += 1
-      const estado = estadoPorHoraDeEntrada(
-        ahora,
-        horaDeEntradaDe(horarios, cada.clave, indiceDeSemanaEnLima(ahora)),
-      )
+      const decision = estadoAlAprobar({
+        instante: ahora,
+        sucursalDocumento: cada.ficha.get('sucursal'),
+        horaEntradaMinutos: horaDeEntradaDe(
+          horarios,
+          cada.clave,
+          indiceDeSemanaEnLima(ahora),
+          sucursalDeFichaje(cada.ficha.get('sucursal')),
+        ),
+      })
       tx.update(cada.ficha.ref, {
         estadoSolicitud: 'aprobada',
+        sucursal: decision.sucursal,
         horaEntrada: marca,
         diaLima: dia,
-        estadoDia: estado,
+        estadoDia: decision.estado,
         resueltaPor: uid,
         resueltaEn: marca,
         folio,
@@ -243,7 +266,8 @@ export async function aprobarSolicitudes(
         roster.push({ clave: cada.clave, nombre: cada.nombre })
       }
       ultimoNombre = cada.nombre
-      ultimoEstado = estado
+      ultimoEstado = decision.estado
+      ultimoSucursal = decision.sucursal
     }
 
     tx.set(contadorRef, {
@@ -255,6 +279,7 @@ export async function aprobarSolicitudes(
       nombre: ultimoNombre,
       folio,
       diaLima: dia,
+      sucursal: ultimoSucursal,
       horaEntrada: marca,
       estadoDia: ultimoEstado,
       origen: 'solicitud',
@@ -305,6 +330,7 @@ export async function registrarManual(
   if (instante === null) fallar('peticion_invalida', { campo: 'fecha' })
 
   const observacion = alta.observacion.trim().slice(0, 400)
+  const sucursal = sucursalEscrita(alta.sucursal)
   const clave = claveDeNombre(nombre)
   const dia = diaEnLima(instante)
   const marca = Timestamp.fromDate(instante)
@@ -329,6 +355,7 @@ export async function registrarManual(
     tx.set(ref, {
       nombre,
       nombreClave: clave,
+      sucursal,
       origen: 'manual',
       estadoSolicitud: 'aprobada',
       solicitadaEn: marca,
@@ -350,6 +377,7 @@ export async function registrarManual(
       nombre,
       folio,
       diaLima: dia,
+      sucursal,
       horaEntrada: marca,
       estadoDia: alta.estado,
       origen: 'manual',
@@ -383,6 +411,7 @@ export async function registrarManualVariosDias(
   }
 
   const observacion = alta.observacion.trim().slice(0, 400)
+  const sucursal = sucursalEscrita(alta.sucursal)
   const clave = claveDeNombre(nombre)
 
   return bd().runTransaction(async (tx) => {
@@ -423,6 +452,7 @@ export async function registrarManualVariosDias(
       tx.set(ref, {
         nombre,
         nombreClave: clave,
+        sucursal,
         origen: 'manual',
         estadoSolicitud: 'aprobada',
         solicitadaEn: marca,
@@ -451,6 +481,7 @@ export async function registrarManualVariosDias(
       nombre,
       folio: ultima.folio,
       diaLima: ultima.dia,
+      sucursal,
       horaEntrada: ultima.marca,
       estadoDia: alta.estado,
       origen: 'manual',
@@ -466,7 +497,12 @@ export async function registrarManualVariosDias(
 
 export async function editarMarca(
   id: string,
-  cambio: { hora: string; estado: EstadoDeMarca; observacion: string },
+  cambio: {
+    hora: string
+    estado: EstadoDeMarca
+    observacion: string
+    sucursal?: Local
+  },
   uid: string,
 ): Promise<void> {
   if (id.trim().length === 0) fallar('peticion_invalida', { campo: 'id' })
@@ -488,8 +524,10 @@ export async function editarMarca(
     const ultimo = await tx.get(ultimoRef)
     const observacion = cambio.observacion.trim().slice(0, 400)
     const marca = Timestamp.fromDate(instante)
+    const sucursal = sucursalDeFichaje(cambio.sucursal ?? ficha.get('sucursal'))
 
     tx.update(ref, {
+      sucursal,
       horaEntrada: marca,
       estadoDia: cambio.estado,
       observacion: observacion.length > 0 ? observacion : null,
@@ -505,6 +543,7 @@ export async function editarMarca(
       tx.set(
         ultimoRef,
         {
+          sucursal,
           horaEntrada: marca,
           hora: cambio.hora,
           estadoDia: cambio.estado,

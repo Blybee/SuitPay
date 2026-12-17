@@ -234,9 +234,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.8rem;
+  gap: 0.45rem;
   flex-wrap: nowrap;
-  padding: 1.1rem 0 0;
+  padding: 0.45rem 0 0;
+  overflow-x: auto;
 }
 
 .fichaje .vista-movil {
@@ -353,6 +354,16 @@
 
 .fichaje .nav-acciones .icono {
   width: 44px;
+}
+
+.fichaje .nav-acciones .enlace-sucursal .user,
+.fichaje .nav-acciones .enlace-sucursal .icono {
+  height: 100%;
+  font-size: 11px;
+}
+
+.fichaje .nav-acciones .enlace-sucursal .icono {
+  width: 32px;
 }
 
 .fichaje .nav-acciones .user {
@@ -1108,7 +1119,83 @@
 .fichaje .nav-acciones {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex: none;
+}
+
+.fichaje .filtro-local,
+.fichaje .enlace-sucursal {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 36px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.fichaje .filtro-local button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  height: 100%;
+  padding: 0 0.55em;
+  font:
+    700 11px/1 'IBM Plex Sans',
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-rapida) var(--ease-salida),
+    color var(--duration-rapida) var(--ease-salida);
+}
+
+.fichaje .filtro-local button + button {
+  border-left: 1px solid var(--line);
+}
+
+.fichaje .filtro-local button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.fichaje .enlace-sucursal .user,
+.fichaje .enlace-sucursal .icono {
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+}
+
+.fichaje .enlace-sucursal .user {
+  padding: 0 0.5em;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.fichaje .enlace-sucursal .icono {
+  width: 32px;
+  border-left: 1px solid var(--line);
+}
+
+.fichaje .enlace-sucursal .user:hover,
+.fichaje .enlace-sucursal .icono:hover {
+  transform: none;
+  box-shadow: none;
+  background: #f3f3f3;
+}
+
+.fichaje .sello-sucursal {
+  display: inline-block;
+  margin-left: 0.45em;
+  padding: 0 0.35em;
+  border: 1px solid var(--ink);
+  font:
+    600 10px/1.5 'IBM Plex Mono',
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: 1px;
 }
 
 .fichaje .roster-panel {
@@ -1831,12 +1918,13 @@
   .fichaje .vista-movil {
     display: block;
     position: relative;
-    flex: 1;
-    min-width: 0;
+    flex: none;
+    min-width: max-content;
   }
 
   .fichaje .vista-disparador {
-    width: 100%;
+    width: auto;
+    white-space: nowrap;
     border: 2px solid var(--ink);
     background: #fff;
     color: var(--ink);
@@ -1890,6 +1978,19 @@
     width: 44px;
     padding: 0;
     justify-content: center;
+  }
+
+  .fichaje .enlace-sucursal .user-texto {
+    display: inline;
+  }
+
+  .fichaje .enlace-sucursal .user-icono {
+    display: none;
+  }
+
+  .fichaje .enlace-sucursal .user {
+    width: auto;
+    padding: 0 0.45em;
   }
 
   .fichaje .nav-acciones .icono {
