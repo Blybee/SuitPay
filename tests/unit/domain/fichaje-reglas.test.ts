@@ -3,7 +3,9 @@ import {
   armarMes,
   convertirTardanzas,
   esDomingoEnLima,
+  estadoAlAprobar,
   estadoPorHoraDeEntrada,
+  filtrarFichajesPorSucursal,
   gruposDesdeHorario,
   horaDeEntradaDe,
   horariosDesde,
@@ -12,6 +14,8 @@ import {
   minutosDeHora,
   minutosDelDiaEnLima,
   nombreParaMostrar,
+  sucursalDeFichaje,
+  textoDeCorte,
   textoDeMinutos,
   totalesDeCeldas,
 } from '#/domain/fichaje/reglas.ts'
@@ -78,7 +82,135 @@ describe('semana laboral lunes a sábado', () => {
   })
 })
 
+describe('tolerancia por sucursal', () => {
+  it('en Lampa las 10:15 siguen siendo presente y las 10:16 ya son tardanza', () => {
+    const limite = new Date('2026-09-26T15:15:00Z')
+    const tarde = new Date('2026-09-26T15:16:00Z')
+
+    expect(textoDeCorte('lampa')).toBe('10:15')
+    expect(estadoPorHoraDeEntrada(limite, 10 * 60, 'lampa')).toBe('presente')
+    expect(estadoPorHoraDeEntrada(tarde, 10 * 60, 'lampa')).toBe('tardanza')
+  })
+
+  it('en Paruro las 10:30 siguen siendo presente y las 10:31 ya son tardanza', () => {
+    const antes = new Date('2026-09-26T14:50:00Z')
+    const limite = new Date('2026-09-26T15:30:00Z')
+    const tarde = new Date('2026-09-26T15:31:00Z')
+
+    expect(minutosDelDiaEnLima(limite)).toBe(10 * 60 + 30)
+    expect(textoDeCorte('paruro')).toBe('10:30')
+    expect(estadoPorHoraDeEntrada(antes, 10 * 60, 'paruro')).toBe('presente')
+    expect(estadoPorHoraDeEntrada(limite, 10 * 60, 'paruro')).toBe('presente')
+    expect(estadoPorHoraDeEntrada(tarde, 10 * 60, 'paruro')).toBe('tardanza')
+  })
+
+  it('un horario personalizado suma 30 minutos en Paruro y 15 en Lampa', () => {
+    const horarios = horariosDesde({ ana: '09:00' })
+    const lunes = 0
+    const horaParuro = horaDeEntradaDe(horarios, 'ana', lunes, 'paruro')
+    const horaLampa = horaDeEntradaDe(horarios, 'ana', lunes, 'lampa')
+    const limiteParuro = new Date('2026-09-21T14:30:00Z')
+    const tardeParuro = new Date('2026-09-21T14:31:00Z')
+    const limiteLampa = new Date('2026-09-21T14:15:00Z')
+    const tardeLampa = new Date('2026-09-21T14:16:00Z')
+
+    expect(indiceDeSemanaEnLima(limiteParuro)).toBe(lunes)
+    expect(horaParuro).toBe(9 * 60)
+    expect(horaLampa).toBe(9 * 60)
+    expect(textoDeCorte('paruro', '09:00')).toBe('09:30')
+    expect(textoDeCorte('lampa', '09:00')).toBe('09:15')
+    expect(estadoPorHoraDeEntrada(limiteParuro, horaParuro, 'paruro')).toBe(
+      'presente',
+    )
+    expect(estadoPorHoraDeEntrada(tardeParuro, horaParuro, 'paruro')).toBe(
+      'tardanza',
+    )
+    expect(estadoPorHoraDeEntrada(limiteLampa, horaLampa, 'lampa')).toBe(
+      'presente',
+    )
+    expect(estadoPorHoraDeEntrada(tardeLampa, horaLampa, 'lampa')).toBe(
+      'tardanza',
+    )
+    expect(estadoPorHoraDeEntrada(limiteParuro, horaLampa, 'lampa')).toBe(
+      'tardanza',
+    )
+  })
+
+  it('aprobar a las 10:20 deja presente en Paruro y tardanza en Lampa, y un pendiente sin sucursal cuenta como Lampa', () => {
+    const instante = instanteDesdeFechaHoraLima('2026-09-26', '10:20')
+    expect(instante).not.toBeNull()
+    if (instante === null) return
+
+    expect(
+      estadoAlAprobar({
+        instante,
+        sucursalDocumento: 'paruro',
+        horaEntradaMinutos: 10 * 60,
+      }),
+    ).toEqual({ sucursal: 'paruro', estado: 'presente' })
+    expect(
+      estadoAlAprobar({
+        instante,
+        sucursalDocumento: 'lampa',
+        horaEntradaMinutos: 10 * 60,
+      }),
+    ).toEqual({ sucursal: 'lampa', estado: 'tardanza' })
+    expect(
+      estadoAlAprobar({
+        instante,
+        sucursalDocumento: undefined,
+        horaEntradaMinutos: 10 * 60,
+      }),
+    ).toEqual({ sucursal: 'lampa', estado: 'tardanza' })
+    expect(sucursalDeFichaje(undefined)).toBe('lampa')
+  })
+
+  it('el filtro de local trata un registro sin sucursal como Lampa', () => {
+    const lista = [
+      { id: 'paruro', sucursal: 'paruro' as const },
+      { id: 'lampa', sucursal: 'lampa' as const },
+      { id: 'viejo' },
+    ]
+
+    expect(
+      filtrarFichajesPorSucursal(lista, 'lampa').map((cada) => cada.id),
+    ).toEqual(['lampa', 'viejo'])
+    expect(
+      filtrarFichajesPorSucursal(lista, 'paruro').map((cada) => cada.id),
+    ).toEqual(['paruro'])
+    expect(filtrarFichajesPorSucursal(lista, 'todas')).toHaveLength(3)
+  })
+})
+
 describe('conversión de tardanzas', () => {
+  it('tres tardanzas de Paruro, a las 10:31, se vuelven una falta', () => {
+    const marcas: Record<number, 'tardanza'> = {}
+    for (const dia of [1, 2, 3]) {
+      const instante = instanteDesdeFechaHoraLima(`2026-09-0${dia}`, '10:31')
+      expect(instante).not.toBeNull()
+      expect(
+        estadoPorHoraDeEntrada(instante ?? new Date(0), 10 * 60, 'paruro'),
+      ).toBe('tardanza')
+      marcas[dia] = 'tardanza'
+    }
+
+    const totales = totalesDeCeldas(
+      armarMes({
+        anio: 2026,
+        mes: 9,
+        hoy: '2026-09-03',
+        marcas,
+      }),
+    )
+    expect(totales.tardanzasEnBruto).toBe(3)
+    expect(convertirTardanzas(totales.tardanzasEnBruto, 0)).toEqual({
+      tardanzas: 0,
+      faltas: 1,
+    })
+    expect(totales.tardanzas).toBe(0)
+    expect(totales.faltas).toBe(1)
+  })
+
   it('cada 3 tardanzas se vuelven 1 falta y el resto sigue como tardanza', () => {
     expect(convertirTardanzas(0, 1)).toEqual({ tardanzas: 0, faltas: 1 })
     expect(convertirTardanzas(2, 0)).toEqual({ tardanzas: 2, faltas: 0 })

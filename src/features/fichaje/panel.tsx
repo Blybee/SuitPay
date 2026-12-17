@@ -2,24 +2,29 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { diaEnLima, ZONA_HORARIA } from '../../domain/anulacion/ventana.ts'
 import { semanaLaboralEnLima } from '../../domain/lista/semana.ts'
+import { ETIQUETA_DE_LOCAL, LOCALES } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
 import {
   armarMes,
   cantidadDeDias,
   DIAS_LABORALES,
   esDomingoEnLima,
+  filtrarFichajesPorSucursal,
   gruposDesdeHorario,
   HORA_DE_ENTRADA_TEXTO,
   inicialesDe,
   isoDeDia,
   minutosDeHora,
   minutosDelDiaEnLima,
+  REGLAS_POR_SUCURSAL,
   sumarTotales,
+  textoDeCorte,
   textoDeMinutos,
-  TOLERANCIA_DE_ENTRADA,
   totalesDeCeldas,
 } from '../../domain/fichaje/reglas.ts'
 import type {
   EstadoDeMarca,
+  FiltroDeSucursal,
   HorarioSemanal,
 } from '../../domain/fichaje/reglas.ts'
 import {
@@ -323,6 +328,7 @@ function SelectorDeVista({
 export function PanelFichaje() {
   const [ahora, setAhora] = useState(() => new Date())
   const [vista, setVista] = useState<Vista>('aprobaciones')
+  const [filtroLocal, setFiltroLocal] = useState<FiltroDeSucursal>('todas')
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState<string | null>(null)
   const hoy = diaEnLima(ahora)
@@ -344,12 +350,24 @@ export function PanelFichaje() {
     return () => window.clearInterval(relojId)
   }, [])
 
+  const solicitudes = useMemo(
+    () => filtrarFichajesPorSucursal(cola.solicitudes, filtroLocal),
+    [cola.solicitudes, filtroLocal],
+  )
+  const marcasDelMes = useMemo(
+    () => filtrarFichajesPorSucursal(delMes.marcas, filtroLocal),
+    [delMes.marcas, filtroLocal],
+  )
+  const marcasFiltradasDeHoy = useMemo(
+    () => filtrarFichajesPorSucursal(deHoy.marcas, filtroLocal),
+    [deHoy.marcas, filtroLocal],
+  )
   const filas = useMemo(
-    () => filasDelMes(delMes.marcas, mesVista.anio, mesVista.mes, hoy),
-    [delMes.marcas, mesVista.anio, mesVista.mes, hoy],
+    () => filasDelMes(marcasDelMes, mesVista.anio, mesVista.mes, hoy),
+    [marcasDelMes, mesVista.anio, mesVista.mes, hoy],
   )
   const globales = sumarTotales(filas.map((fila) => fila.totales))
-  const fichajesDelMes = delMes.marcas.filter(
+  const fichajesDelMes = marcasDelMes.filter(
     (marca) => marca.estadoDia !== 'falta',
   ).length
   const indice = VISTAS.find((cada) => cada.id === vista)?.indice ?? 0
@@ -401,9 +419,11 @@ export function PanelFichaje() {
   }
 
   const marcasDeHoy = new Map<string, MarcaAprobada>()
-  for (const marca of deHoy.marcas) {
+  for (const marca of marcasFiltradasDeHoy) {
     if (marca.diaLima === hoy) marcasDeHoy.set(marca.nombreClave, marca)
   }
+  const sucursalSugerida: Local =
+    filtroLocal === 'todas' ? 'lampa' : filtroLocal
 
   return (
     <div className="fichaje">
@@ -430,48 +450,24 @@ export function PanelFichaje() {
               >
                 <b>{cada.numero}</b> {cada.etiqueta}
                 {cada.id === 'aprobaciones' ? (
-                  <span className="badge">{cola.solicitudes.length}</span>
+                  <span className="badge">{solicitudes.length}</span>
                 ) : null}
               </button>
             ))}
           </div>
           <SelectorDeVista
             vista={vista}
-            pendientes={cola.solicitudes.length}
+            pendientes={solicitudes.length}
             onElegir={(elegida) => {
               setVista(elegida)
               setError(null)
             }}
           />
           <div className="nav-acciones">
-            <a
-              className="user"
-              href="/fichar"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Solicitar entrada"
-            >
-              <span className="user-texto">Solicitar entrada</span>
-              <span className="user-icono" aria-hidden="true">
-                <IconoEnlace />
-              </span>
-            </a>
-            <button
-              type="button"
-              className="icono"
-              aria-label="Compartir por WhatsApp"
-              onClick={() => {
-                const enlace = `${window.location.origin}/fichar`
-                const texto = `Solicita tu entrada: ${enlace}`
-                window.open(
-                  `https://wa.me/?text=${encodeURIComponent(texto)}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                )
-              }}
-            >
-              <IconoWhatsApp />
-            </button>
+            <FiltroDeLocal filtro={filtroLocal} onElegir={setFiltroLocal} />
+            {LOCALES.map((sucursal) => (
+              <EnlacesDeSucursal key={sucursal} sucursal={sucursal} />
+            ))}
           </div>
         </nav>
 
@@ -496,7 +492,7 @@ export function PanelFichaje() {
                   </div>
                   <div className="counter">
                     <span className="big">
-                      {String(cola.solicitudes.length).padStart(2, '0')}
+                      {String(solicitudes.length).padStart(2, '0')}
                     </span>
                     <span className="lbl">Pendientes</span>
                     <span className="live">En espera</span>
@@ -507,11 +503,11 @@ export function PanelFichaje() {
                   <button
                     type="button"
                     className="btn ghost"
-                    disabled={cola.solicitudes.length === 0 || ocupado !== null}
+                    disabled={solicitudes.length === 0 || ocupado !== null}
                     aria-busy={ocupado === 'todas'}
                     onClick={() =>
                       void aprobar(
-                        cola.solicitudes.map((solicitud) => solicitud.id),
+                        solicitudes.map((solicitud) => solicitud.id),
                         'todas',
                       )
                     }
@@ -519,11 +515,15 @@ export function PanelFichaje() {
                     Aprobar todas ✓
                   </button>
                 </div>
-                {cola.listo && cola.solicitudes.length === 0 ? (
-                  <p className="vacio">No hay solicitudes pendientes</p>
+                {cola.listo && solicitudes.length === 0 ? (
+                  <p className="vacio">
+                    {filtroLocal === 'todas'
+                      ? 'No hay solicitudes pendientes'
+                      : `No hay solicitudes de ${ETIQUETA_DE_LOCAL[filtroLocal]}`}
+                  </p>
                 ) : (
                   <ol className="queue">
-                    {cola.solicitudes.map((solicitud, indiceFila) => {
+                    {solicitudes.map((solicitud, indiceFila) => {
                       const filaOcupada =
                         ocupado === solicitud.id ||
                         ocupado === `no-${solicitud.id}` ||
@@ -541,7 +541,12 @@ export function PanelFichaje() {
                             {inicialesDe(solicitud.nombre)}
                           </span>
                           <div className="who">
-                            <h3>{solicitud.nombre}</h3>
+                            <h3>
+                              {solicitud.nombre}
+                              <span className="sello-sucursal">
+                                {ETIQUETA_DE_LOCAL[solicitud.sucursal]}
+                              </span>
+                            </h3>
                             <p className="sub">Solicitud de entrada</p>
                           </div>
                           <div className="when">
@@ -583,10 +588,7 @@ export function PanelFichaje() {
                     {error}
                   </p>
                 ) : (
-                  <p className="q-note">
-                    ■ Hasta las 10:15 es presente · Después es tardanza · 3
-                    tardanzas = 1 falta
-                  </p>
+                  <p className="q-note">{notaDeConteo(filtroLocal)}</p>
                 )}
               </div>
             </section>
@@ -597,6 +599,7 @@ export function PanelFichaje() {
               idTabs={idTabs}
               ahora={ahora}
               hoy={hoy}
+              sucursalSugerida={sucursalSugerida}
               roster={roster.map((persona) => persona.nombre)}
               ultimo={ultimo}
               marcasDeHoy={marcasDeHoy}
@@ -811,6 +814,7 @@ function FormularioManual({
   idTabs,
   ahora,
   hoy,
+  sucursalSugerida,
   roster,
   ultimo,
   marcasDeHoy,
@@ -823,6 +827,7 @@ function FormularioManual({
   readonly idTabs: string
   readonly ahora: Date
   readonly hoy: string
+  readonly sucursalSugerida: Local
   readonly roster: readonly string[]
   readonly ultimo: ReturnType<typeof usarUltimoFichaje>
   readonly marcasDeHoy: ReadonlyMap<string, MarcaAprobada>
@@ -833,6 +838,7 @@ function FormularioManual({
   readonly onOcupado: (valor: boolean) => void
 }) {
   const [nombre, setNombre] = useState('')
+  const [sucursal, setSucursal] = useState<Local>(sucursalSugerida)
   const [fecha, setFecha] = useState(hoy)
   const [hora, setHora] = useState(horaCorta(ahora))
   const [estado, setEstado] = useState<EstadoDeMarca>('presente')
@@ -843,6 +849,11 @@ function FormularioManual({
   const [abierto, setAbierto] = useState(false)
   const [activo, setActivo] = useState(0)
   const listaId = useId()
+
+  useEffect(() => {
+    setSucursal(sucursalSugerida)
+  }, [sucursalSugerida])
+
   const coincidencias = roster.filter((cada) =>
     cada
       .toLocaleLowerCase('es-PE')
@@ -875,8 +886,16 @@ function FormularioManual({
       const respuesta = await registrarManualFn({
         data:
           modo === 'dia'
-            ? { modo, nombre, fecha, hora, estado, observacion }
-            : { modo, nombre, fechas: elegidas, hora, estado, observacion },
+            ? { modo, nombre, fecha, hora, estado, observacion, sucursal }
+            : {
+                modo,
+                nombre,
+                fechas: elegidas,
+                hora,
+                estado,
+                observacion,
+                sucursal,
+              },
       })
       if (!respuesta.ok) {
         onError(mensajeDe(respuesta))
@@ -979,6 +998,32 @@ function FormularioManual({
                   ))}
                 </ul>
               ) : null}
+            </div>
+            <div className="field">
+              <span className="lbl" id="sucursal-manual">
+                Local
+              </span>
+              <div
+                className="pills"
+                role="radiogroup"
+                aria-labelledby="sucursal-manual"
+              >
+                {LOCALES.map((cada) => (
+                  <span key={cada}>
+                    <input
+                      type="radio"
+                      name="sucursal-manual"
+                      id={`sucursal-${cada}`}
+                      checked={sucursal === cada}
+                      disabled={ocupado}
+                      onChange={() => setSucursal(cada)}
+                    />
+                    <label htmlFor={`sucursal-${cada}`}>
+                      {ETIQUETA_DE_LOCAL[cada]}
+                    </label>
+                  </span>
+                ))}
+              </div>
             </div>
             <div className="field">
               <span className="lbl" id="modo-manual">
@@ -1164,7 +1209,12 @@ function FormularioManual({
                   <span>Último registro</span>
                   <span>{folioDe(ultimo.folio)}</span>
                 </div>
-                <div className="tk-name">{ultimo.nombre}</div>
+                <div className="tk-name">
+                  {ultimo.nombre}
+                  <span className="sello-sucursal">
+                    {ETIQUETA_DE_LOCAL[ultimo.sucursal]}
+                  </span>
+                </div>
                 <p className="tk-line">Entrada</p>
                 <hr className="dash" />
                 <p className="tk-line">
@@ -1370,11 +1420,12 @@ const ETIQUETA_DE_CELDA: Record<string, string> = {
   proximo: 'todavía no cierra',
 }
 
-function textoDeTolerancia(hora: string): string {
-  const minutos = minutosDeHora(hora)
-  if (minutos === null) return '—'
-  const tope = Math.min(minutos + TOLERANCIA_DE_ENTRADA, 23 * 60 + 59)
-  return textoDeMinutos(tope)
+function notaDeConteo(filtro: FiltroDeSucursal): string {
+  const cierre = 'Después es tardanza · 3 tardanzas = 1 falta'
+  if (filtro === 'todas') {
+    return `■ Lampa hasta las ${textoDeCorte('lampa')} · Paruro hasta las ${textoDeCorte('paruro')} · ${cierre}`
+  }
+  return `■ Hasta las ${textoDeCorte(filtro)} es presente · ${cierre}`
 }
 
 function FilaAncha({
@@ -1695,8 +1746,10 @@ function BotonHorario({
         >
           <h2 id={tituloId}>Horario de {nombre}</h2>
           <p className="sub">
-            Marca qué días comparten cada hora. Hasta 15 minutos después sigue
-            siendo presente. El domingo no cuenta.
+            Marca qué días comparten cada hora. La tolerancia del local se suma
+            a esa hora: {REGLAS_POR_SUCURSAL.lampa.toleranciaMin} min en Lampa y{' '}
+            {REGLAS_POR_SUCURSAL.paruro.toleranciaMin} min en Paruro. El domingo
+            no cuenta.
           </p>
           {grupos.map((grupo, indice) => (
             <div className="horario-grupo" key={grupo.id}>
@@ -1748,7 +1801,8 @@ function BotonHorario({
                 </button>
               ) : null}
               <p className="sub horario-tolerancia">
-                Presente hasta las {textoDeTolerancia(grupo.hora)}.
+                Presente hasta las {textoDeCorte('lampa', grupo.hora)} en Lampa
+                y hasta las {textoDeCorte('paruro', grupo.hora)} en Paruro.
               </p>
             </div>
           ))}
@@ -1806,6 +1860,122 @@ function IconoReloj() {
         strokeWidth="2"
       />
       <path fill="none" stroke="currentColor" strokeWidth="2" d="M12 8v4l3 2" />
+    </svg>
+  )
+}
+
+const FILTROS_DE_LOCAL: readonly {
+  id: FiltroDeSucursal
+  etiqueta: string
+}[] = [
+  { id: 'todas', etiqueta: 'Todos' },
+  { id: 'lampa', etiqueta: 'Lampa' },
+  { id: 'paruro', etiqueta: 'Paruro' },
+]
+
+function FiltroDeLocal({
+  filtro,
+  onElegir,
+}: {
+  readonly filtro: FiltroDeSucursal
+  readonly onElegir: (filtro: FiltroDeSucursal) => void
+}) {
+  return (
+    <div className="filtro-local" role="group" aria-label="Local">
+      {FILTROS_DE_LOCAL.map((cada) => (
+        <button
+          key={cada.id}
+          type="button"
+          aria-pressed={filtro === cada.id}
+          onClick={() => onElegir(cada.id)}
+        >
+          {cada.etiqueta}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function EnlacesDeSucursal({ sucursal }: { readonly sucursal: Local }) {
+  const etiqueta = ETIQUETA_DE_LOCAL[sucursal]
+  const [copiado, setCopiado] = useState(false) // pragma: allowlist secret
+  const ruta = `/fichar/${sucursal}`
+
+  useEffect(() => {
+    if (!copiado) return
+    const id = window.setTimeout(() => setCopiado(false), 1600) // pragma: allowlist secret
+    return () => window.clearTimeout(id)
+  }, [copiado])
+
+  async function copiar(): Promise<void> {
+    const enlace = `${window.location.origin}${ruta}`
+    try {
+      await navigator.clipboard.writeText(enlace)
+      setCopiado(true)
+    } catch {
+      setCopiado(false) // pragma: allowlist secret
+    }
+  }
+
+  return (
+    <div className="enlace-sucursal">
+      <a
+        className="user"
+        href={ruta}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Abrir fichaje de ${etiqueta}`}
+      >
+        <span className="user-texto">{etiqueta}</span>
+        <span className="user-icono" aria-hidden="true">
+          <IconoEnlace />
+        </span>
+      </a>
+      <button
+        type="button"
+        className="icono"
+        aria-label={
+          copiado
+            ? `Enlace de ${etiqueta} copiado`
+            : `Copiar enlace de ${etiqueta}`
+        }
+        onClick={() => void copiar()}
+      >
+        {copiado ? '✓' : <IconoCopiar />}
+      </button>
+      <button
+        type="button"
+        className="icono"
+        aria-label={`Compartir ${etiqueta} por WhatsApp`}
+        onClick={() => {
+          const enlace = `${window.location.origin}${ruta}`
+          const texto = `Solicita tu entrada en ${etiqueta}: ${enlace}`
+          window.open(
+            `https://wa.me/?text=${encodeURIComponent(texto)}`,
+            '_blank',
+            'noopener,noreferrer',
+          )
+        }}
+      >
+        <IconoWhatsApp />
+      </button>
+    </div>
+  )
+}
+
+function IconoCopiar() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect
+        x="8"
+        y="8"
+        width="12"
+        height="12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path fill="none" stroke="currentColor" strokeWidth="2" d="M4 16V4h12" />
     </svg>
   )
 }
@@ -1888,6 +2058,7 @@ function FilaDeEquipo({
 }) {
   const [modo, setModo] = useState<'ver' | 'editar' | 'borrar' | 'sacar'>('ver')
   const [hora, setHora] = useState('10:00')
+  const [sucursal, setSucursal] = useState<Local>('lampa')
   const [estado, setEstado] = useState<EstadoDeMarca>('presente')
   const [observacion, setObservacion] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -1904,6 +2075,7 @@ function FilaDeEquipo({
   function abrirEdicion(): void {
     if (marca === null) return
     setHora(marca.horaEntrada === null ? '10:00' : horaCorta(marca.horaEntrada))
+    setSucursal(marca.sucursal)
     setEstado(marca.estadoDia)
     setObservacion(marca.observacion ?? '')
     setError(null)
@@ -1916,7 +2088,7 @@ function FilaDeEquipo({
     setError(null)
     try {
       const respuesta = await editarMarcaFn({
-        data: { id: marca.id, hora, estado, observacion },
+        data: { id: marca.id, hora, estado, observacion, sucursal },
       })
       if (!respuesta.ok) {
         setError(mensajeDe(respuesta))
@@ -1967,6 +2139,11 @@ function FilaDeEquipo({
         <span className={`st ${clase}`}>
           <i />
           {texto}
+          {marca !== null ? (
+            <span className="sello-sucursal">
+              {ETIQUETA_DE_LOCAL[marca.sucursal]}
+            </span>
+          ) : null}
         </span>
         {marca === null ? (
           <span className="roster-acciones">
@@ -2025,6 +2202,27 @@ function FilaDeEquipo({
                   disabled={ocupado}
                   onChange={(evento) => setHora(evento.target.value)}
                 />
+              </div>
+              <div
+                className="pills"
+                role="radiogroup"
+                aria-label={`Local de ${fila.nombre}`}
+              >
+                {LOCALES.map((cada) => (
+                  <span key={cada}>
+                    <input
+                      type="radio"
+                      name={`sucursal-${fila.clave}`}
+                      id={`eq-${fila.clave}-sucursal-${cada}`}
+                      checked={sucursal === cada}
+                      disabled={ocupado}
+                      onChange={() => setSucursal(cada)}
+                    />
+                    <label htmlFor={`eq-${fila.clave}-sucursal-${cada}`}>
+                      {ETIQUETA_DE_LOCAL[cada]}
+                    </label>
+                  </span>
+                ))}
               </div>
               <div className="pills" role="radiogroup" aria-label="Estado">
                 {ESTADOS.map((cada) => (

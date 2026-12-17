@@ -17,6 +17,7 @@ import {
 } from '../../server/fichaje/gestionar.ts'
 
 const ESTADOS = z.enum(['presente', 'tardanza', 'falta', 'justificado'])
+const SUCURSALES = z.enum(['lampa', 'paruro'])
 
 export interface RespuestaDeFichaje {
   readonly ok: boolean
@@ -46,10 +47,18 @@ function envolver(
 
 /** Pública: el trabajador no tiene cuenta. Solo deja un pendiente. */
 export const solicitarEntradaFn = createServerFn({ method: 'POST' })
-  .validator(z.object({ nombre: z.string().min(1).max(80) }))
+  .validator(
+    z.object({
+      nombre: z.string().min(1).max(80),
+      sucursal: SUCURSALES.optional(),
+    }),
+  )
   .handler(async ({ data }): Promise<RespuestaDeFichaje> =>
     envolver(async () => {
-      const resultado = await solicitarEntrada(data.nombre)
+      const resultado = await solicitarEntrada(
+        data.nombre,
+        data.sucursal ?? 'lampa',
+      )
       return { ok: true, id: resultado.id, repetida: resultado.repetida }
     }),
   )
@@ -79,6 +88,7 @@ const CAMPOS_DE_ALTA = {
   hora: z.string().regex(/^\d{2}:\d{2}$/),
   estado: ESTADOS,
   observacion: z.string().max(400),
+  sucursal: SUCURSALES.optional(),
 }
 
 export const registrarManualFn = createServerFn({ method: 'POST' })
@@ -110,6 +120,7 @@ export const registrarManualFn = createServerFn({ method: 'POST' })
             hora: data.hora,
             estado: data.estado,
             observacion: data.observacion,
+            sucursal: data.sucursal ?? 'lampa',
           },
           identidad.uid,
         )
@@ -122,6 +133,7 @@ export const registrarManualFn = createServerFn({ method: 'POST' })
           hora: data.hora,
           estado: data.estado,
           observacion: data.observacion,
+          sucursal: data.sucursal ?? 'lampa',
         },
         identidad.uid,
       )
@@ -141,6 +153,7 @@ export const editarMarcaFn = createServerFn({ method: 'POST' })
       hora: z.string().regex(/^\d{2}:\d{2}$/),
       estado: ESTADOS,
       observacion: z.string().max(400),
+      sucursal: SUCURSALES.optional(),
     }),
   )
   .handler(async ({ data }): Promise<RespuestaDeFichaje> =>
@@ -152,6 +165,7 @@ export const editarMarcaFn = createServerFn({ method: 'POST' })
           hora: data.hora,
           estado: data.estado,
           observacion: data.observacion,
+          sucursal: data.sucursal,
         },
         identidad.uid,
       )

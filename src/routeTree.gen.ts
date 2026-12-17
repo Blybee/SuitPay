@@ -27,6 +27,7 @@ import { Route as AdministracionVentasHistoricasRouteImport } from './routes/adm
 import { Route as ComprobantesIndexRouteImport } from './routes/comprobantes/index'
 import { Route as ComprobantesComprobanteIdRouteImport } from './routes/comprobantes/$comprobanteId'
 import { Route as CotizacionesIndexRouteImport } from './routes/cotizaciones/index'
+import { Route as FicharSucursalRouteImport } from './routes/fichar.$sucursal'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -123,6 +124,11 @@ const CotizacionesIndexRoute = CotizacionesIndexRouteImport.update({
   path: '/cotizaciones/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FicharSucursalRoute = FicharSucursalRouteImport.update({
+  id: '/$sucursal',
+  path: '/$sucursal',
+  getParentRoute: () => FicharRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -130,7 +136,7 @@ export interface FileRoutesByFullPath {
   '/acceso': typeof AccesoRoute
   '/configuracion': typeof ConfiguracionRoute
   '/fichaje': typeof FichajeRoute
-  '/fichar': typeof FicharRoute
+  '/fichar': typeof FicharRouteWithChildren
   '/administracion/aprendizaje': typeof AdministracionAprendizajeRoute
   '/administracion/catalogo': typeof AdministracionCatalogoRoute
   '/administracion/clientes-transporte': typeof AdministracionClientesTransporteRoute
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
+  '/fichar/$sucursal': typeof FicharSucursalRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
@@ -149,7 +156,7 @@ export interface FileRoutesByTo {
   '/acceso': typeof AccesoRoute
   '/configuracion': typeof ConfiguracionRoute
   '/fichaje': typeof FichajeRoute
-  '/fichar': typeof FicharRoute
+  '/fichar': typeof FicharRouteWithChildren
   '/administracion/aprendizaje': typeof AdministracionAprendizajeRoute
   '/administracion/catalogo': typeof AdministracionCatalogoRoute
   '/administracion/clientes-transporte': typeof AdministracionClientesTransporteRoute
@@ -159,6 +166,7 @@ export interface FileRoutesByTo {
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
+  '/fichar/$sucursal': typeof FicharSucursalRoute
   '/administracion': typeof AdministracionIndexRoute
   '/comprobantes': typeof ComprobantesIndexRoute
   '/cotizaciones': typeof CotizacionesIndexRoute
@@ -170,7 +178,7 @@ export interface FileRoutesById {
   '/acceso': typeof AccesoRoute
   '/configuracion': typeof ConfiguracionRoute
   '/fichaje': typeof FichajeRoute
-  '/fichar': typeof FicharRoute
+  '/fichar': typeof FicharRouteWithChildren
   '/administracion/aprendizaje': typeof AdministracionAprendizajeRoute
   '/administracion/catalogo': typeof AdministracionCatalogoRoute
   '/administracion/clientes-transporte': typeof AdministracionClientesTransporteRoute
@@ -180,6 +188,7 @@ export interface FileRoutesById {
   '/administracion/usuarios': typeof AdministracionUsuariosRoute
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
+  '/fichar/$sucursal': typeof FicharSucursalRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
@@ -202,6 +211,7 @@ export interface FileRouteTypes {
     | '/administracion/usuarios'
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
+    | '/fichar/$sucursal'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/administracion/usuarios'
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
+    | '/fichar/$sucursal'
     | '/administracion'
     | '/comprobantes'
     | '/cotizaciones'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/administracion/usuarios'
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
+    | '/fichar/$sucursal'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
@@ -252,7 +264,7 @@ export interface RootRouteChildren {
   AccesoRoute: typeof AccesoRoute
   ConfiguracionRoute: typeof ConfiguracionRoute
   FichajeRoute: typeof FichajeRoute
-  FicharRoute: typeof FicharRoute
+  FicharRoute: typeof FicharRouteWithChildren
   ComprobantesComprobanteIdRoute: typeof ComprobantesComprobanteIdRoute
   ComprobantesIndexRoute: typeof ComprobantesIndexRoute
   CotizacionesIndexRoute: typeof CotizacionesIndexRoute
@@ -386,6 +398,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CotizacionesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/fichar/$sucursal': {
+      id: '/fichar/$sucursal'
+      path: '/$sucursal'
+      fullPath: '/fichar/$sucursal'
+      preLoaderRoute: typeof FicharSucursalRouteImport
+      parentRoute: typeof FicharRoute
+    }
   }
 }
 
@@ -416,13 +435,24 @@ const AdministracionRouteRouteChildren: AdministracionRouteRouteChildren = {
 const AdministracionRouteRouteWithChildren =
   AdministracionRouteRoute._addFileChildren(AdministracionRouteRouteChildren)
 
+interface FicharRouteChildren {
+  FicharSucursalRoute: typeof FicharSucursalRoute
+}
+
+const FicharRouteChildren: FicharRouteChildren = {
+  FicharSucursalRoute: FicharSucursalRoute,
+}
+
+const FicharRouteWithChildren =
+  FicharRoute._addFileChildren(FicharRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdministracionRouteRoute: AdministracionRouteRouteWithChildren,
   AccesoRoute: AccesoRoute,
   ConfiguracionRoute: ConfiguracionRoute,
   FichajeRoute: FichajeRoute,
-  FicharRoute: FicharRoute,
+  FicharRoute: FicharRouteWithChildren,
   ComprobantesComprobanteIdRoute: ComprobantesComprobanteIdRoute,
   ComprobantesIndexRoute: ComprobantesIndexRoute,
   CotizacionesIndexRoute: CotizacionesIndexRoute,

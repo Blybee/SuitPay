@@ -47,6 +47,51 @@ describe('vistaDeCascaron', () => {
     ).toBe('esperando-fichaje')
   })
 
+  it('sin sesión, /fichar y cada sucursal son públicas, y una sucursal inválida no redirige a acceso', () => {
+    for (const pathname of [
+      '/fichar',
+      '/fichar/lampa',
+      '/fichar/paruro',
+      '/fichar/invalida',
+    ]) {
+      expect(
+        vistaDeCascaron({
+          pathnameDestino: pathname,
+          pathnameEnPantalla: pathname,
+          cargandoSesion: false, // pragma: allowlist secret
+          sinSesion: true,
+          rol: null,
+        }),
+      ).toBe('publica')
+    }
+  })
+
+  it('sin sesión, una ruta que no es de fichar sigue yendo a acceso', () => {
+    expect(
+      vistaDeCascaron({
+        pathnameDestino: '/fichar/lampa/extra',
+        pathnameEnPantalla: '/fichar/lampa/extra',
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: true,
+        rol: null,
+      }),
+    ).toBe('ir-a-acceso')
+  })
+
+  it('el jefe permanece en /fichar/lampa y /fichar/paruro', () => {
+    for (const pathname of ['/fichar/lampa', '/fichar/paruro']) {
+      expect(
+        vistaDeCascaron({
+          pathnameDestino: pathname,
+          pathnameEnPantalla: pathname,
+          cargandoSesion: false, // pragma: allowlist secret
+          sinSesion: false, // pragma: allowlist secret
+          rol: 'jefe',
+        }),
+      ).toBe('publica')
+    }
+  })
+
   it('el jefe ya resuelto en /fichaje ve el mostrador de su ruta', () => {
     expect(
       vistaDeCascaron({

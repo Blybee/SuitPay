@@ -1,17 +1,55 @@
 import { diaEnLima, ZONA_HORARIA } from '../anulacion/ventana.ts'
+import { esLocal } from '../locales/mapa.ts'
+import type { Local } from '../locales/mapa.ts'
 
 /**
  * Asistencia de entrada. Lima no tiene horario de verano: UTC−5 es estable.
  *
  * La hora que cuenta es la de la aprobación (o la que fija el jefe a mano),
  * nunca la del envío de la solicitud.
+ *
+ * Cada sucursal tiene su tolerancia. Llegar antes de la hora de entrada
+ * sigue siendo presente. Un horario personalizado mueve la hora, no la
+ * tolerancia del local.
  */
 
-export const HORA_DE_ENTRADA = 10 * 60
-export const HORA_DE_ENTRADA_TEXTO = '10:00'
-/** Minutos de gracia después de la hora de entrada configurada. */
-export const TOLERANCIA_DE_ENTRADA = 15
+export interface ReglaDeSucursal {
+  readonly horaEntrada: string
+  readonly toleranciaMin: number
+}
+
+export const REGLAS_POR_SUCURSAL: Record<Local, ReglaDeSucursal> = {
+  lampa: { horaEntrada: '10:00', toleranciaMin: 15 },
+  paruro: { horaEntrada: '10:00', toleranciaMin: 30 },
+}
+
+export const SUCURSAL_POR_DEFECTO: Local = 'lampa'
+
+function minutosDeTextoFijo(hora: string): number {
+  const horas = Number(hora.slice(0, 2))
+  const minutos = Number(hora.slice(3, 5))
+  return horas * 60 + minutos
+}
+
+/** Hora y tolerancia de Lampa. Las llamadas antiguas, sin sucursal, usan esto. */
+export const HORA_DE_ENTRADA_TEXTO = REGLAS_POR_SUCURSAL.lampa.horaEntrada
+export const HORA_DE_ENTRADA = minutosDeTextoFijo(HORA_DE_ENTRADA_TEXTO)
+export const TOLERANCIA_DE_ENTRADA = REGLAS_POR_SUCURSAL.lampa.toleranciaMin
 export const MINUTO_DE_TOLERANCIA = HORA_DE_ENTRADA + TOLERANCIA_DE_ENTRADA
+
+export type FiltroDeSucursal = Local | 'todas'
+
+/** Un fichaje viejo, sin campo, cuenta como Lampa. */
+export function sucursalDeFichaje(valor: unknown): Local {
+  return esLocal(valor) ? valor : SUCURSAL_POR_DEFECTO
+}
+
+export function filtrarFichajesPorSucursal<
+  T extends { readonly sucursal?: unknown },
+>(lista: readonly T[], filtro: FiltroDeSucursal): readonly T[] {
+  if (filtro === 'todas') return lista
+  return lista.filter((cada) => sucursalDeFichaje(cada.sucursal) === filtro)
+}
 
 export type EstadoDeMarca = 'presente' | 'tardanza' | 'falta' | 'justificado'
 export type ClaseDeCelda = 'domingo' | 'proximo' | EstadoDeMarca
@@ -76,6 +114,21 @@ export function textoDeMinutos(minutos: number): string {
   return `${String(horas).padStart(2, '0')}:${String(resto).padStart(2, '0')}`
 }
 
+/**
+ * Último minuto que todavía es presente: hora de entrada + tolerancia
+ * de la sucursal, inclusive. Sin hora, usa la de la sucursal (10:00).
+ */
+export function textoDeCorte(sucursal: Local, horaEntrada?: string): string {
+  const baseTexto = horaEntrada ?? REGLAS_POR_SUCURSAL[sucursal].horaEntrada
+  const minutos = minutosDeHora(baseTexto)
+  if (minutos === null) return '—'
+  const tope = Math.min(
+    minutos + REGLAS_POR_SUCURSAL[sucursal].toleranciaMin,
+    23 * 60 + 59,
+  )
+  return textoDeMinutos(tope)
+}
+
 /** Lunes = 0 … sábado = 5. El domingo no tiene hora de entrada. */
 export const DIAS_LABORALES = [
   { indice: 0, letra: 'L', nombre: 'lunes' },
@@ -126,9 +179,7 @@ function semanaDesdeMapa(valor: object): HorarioSemanal | null {
  * Horarios por trabajador. Un string legado (`"10:00"`) aplica a lunes–sábado.
  * Un mapa usa la clave del día (`"0"` lunes … `"5"` sábado).
  */
-export function horariosDesde(
-  valor: unknown,
-): Record<string, HorarioSemanal> {
+export function horariosDesde(valor: unknown): Record<string, HorarioSemanal> {
   if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
     return {}
   }
@@ -190,23 +241,50 @@ export function horaDeEntradaDe(
   horarios: Readonly<Record<string, HorarioSemanal>> | undefined,
   clave: string,
   indiceDia: number,
+  sucursal: Local = SUCURSAL_POR_DEFECTO,
 ): number {
   const texto = horarios?.[clave]?.[String(indiceDia)]
-  if (texto === undefined) return HORA_DE_ENTRADA
-  return minutosDeHora(texto) ?? HORA_DE_ENTRADA
+  const porDefecto =
+    minutosDeHora(REGLAS_POR_SUCURSAL[sucursal].horaEntrada) ?? HORA_DE_ENTRADA
+  if (texto === undefined) return porDefecto
+  return minutosDeHora(texto) ?? porDefecto
 }
 
 /**
- * Presente hasta la hora de entrada más 15 minutos, inclusive.
- * Sin segundo argumento, la hora es las 10:00 (presente hasta las 10:15).
+ * Presente hasta la hora de entrada más la tolerancia de la sucursal,
+ * inclusive. Sin sucursal, es Lampa (15 min). Sin hora, las 10:00.
+ * `10:15` en Lampa sigue siendo presente; `10:16` ya es tardanza.
+ * `10:30` en Paruro sigue siendo presente; `10:31` ya es tardanza.
  */
 export function estadoPorHoraDeEntrada(
   instante: Date,
   horaEntrada = HORA_DE_ENTRADA,
+  sucursal: Local = SUCURSAL_POR_DEFECTO,
 ): 'presente' | 'tardanza' {
-  return minutosDelDiaEnLima(instante) <= horaEntrada + TOLERANCIA_DE_ENTRADA
+  const tolerancia = REGLAS_POR_SUCURSAL[sucursal].toleranciaMin
+  return minutosDelDiaEnLima(instante) <= horaEntrada + tolerancia
     ? 'presente'
     : 'tardanza'
+}
+
+/**
+ * Lo que queda escrito al aprobar: la sucursal del pendiente (o Lampa si
+ * el documento es anterior a este campo) y el estado con su tolerancia.
+ */
+export function estadoAlAprobar(entrada: {
+  readonly instante: Date
+  readonly sucursalDocumento: unknown
+  readonly horaEntradaMinutos: number
+}): { readonly sucursal: Local; readonly estado: 'presente' | 'tardanza' } {
+  const sucursal = sucursalDeFichaje(entrada.sucursalDocumento)
+  return {
+    sucursal,
+    estado: estadoPorHoraDeEntrada(
+      entrada.instante,
+      entrada.horaEntradaMinutos,
+      sucursal,
+    ),
+  }
 }
 
 export function esDomingoEnLima(iso: string): boolean {

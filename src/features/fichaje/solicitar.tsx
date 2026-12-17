@@ -1,6 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ZONA_HORARIA } from '../../domain/anulacion/ventana.ts'
+import { ETIQUETA_DE_LOCAL } from '../../domain/locales/mapa.ts'
+import type { Local } from '../../domain/locales/mapa.ts'
+import {
+  REGLAS_POR_SUCURSAL,
+  textoDeCorte,
+} from '../../domain/fichaje/reglas.ts'
 import { solicitarEntradaFn } from './fichaje.funciones.ts'
 import './fichaje.css'
 
@@ -27,7 +33,11 @@ function reloj(instante: Date): {
   }
 }
 
-export function PaginaSolicitarEntrada() {
+export function PaginaSolicitarEntrada({
+  sucursal,
+}: {
+  readonly sucursal: Local
+}) {
   const [ahora, setAhora] = useState(() => new Date())
   const [nombre, setNombre] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -36,11 +46,18 @@ export function PaginaSolicitarEntrada() {
   const idNombre = useId()
   const idError = useId()
   const piezas = reloj(ahora)
+  const etiqueta = ETIQUETA_DE_LOCAL[sucursal]
+  const reglas = REGLAS_POR_SUCURSAL[sucursal]
+  const corte = textoDeCorte(sucursal)
 
   useEffect(() => {
     const id = window.setInterval(() => setAhora(new Date()), 1000)
     return () => window.clearInterval(id)
   }, [])
+
+  useEffect(() => {
+    document.title = `Solicitar entrada — ${etiqueta}`
+  }, [etiqueta])
 
   useEffect(() => {
     const guardado = window.localStorage.getItem(CLAVE_NOMBRE)
@@ -54,7 +71,9 @@ export function PaginaSolicitarEntrada() {
     setError(null)
     setOcupado(true)
     try {
-      const respuesta = await solicitarEntradaFn({ data: { nombre } })
+      const respuesta = await solicitarEntradaFn({
+        data: { nombre, sucursal },
+      })
       if (!respuesta.ok) {
         setError(
           respuesta.error?.mensaje ?? 'No se pudo enviar. Inténtalo de nuevo.',
@@ -76,7 +95,7 @@ export function PaginaSolicitarEntrada() {
             <div className="logo">F·</div>
             <div>
               <h1>Fichaje</h1>
-              <p className="tag">Entrada</p>
+              <p className="tag">Sucursal {etiqueta}</p>
             </div>
           </div>
           <div className="clockbox">
@@ -115,7 +134,7 @@ export function PaginaSolicitarEntrada() {
             <form className="panel" onSubmit={(evento) => void enviar(evento)}>
               <div className="panel-h">
                 <span>Nueva solicitud</span>
-                <span>Entrada</span>
+                <span>{etiqueta}</span>
               </div>
               <div className="form-cuerpo">
                 <div className="field">
@@ -162,15 +181,15 @@ export function PaginaSolicitarEntrada() {
             <ol>
               <li>
                 <span>Hora de entrada</span>
-                <b className="ok">10:00</b>
+                <b className="ok">{reglas.horaEntrada}</b>
               </li>
               <li>
                 <span>Tolerancia</span>
-                <b className="warn">10:15</b>
+                <b className="warn">{corte}</b>
               </li>
               <li>
                 <span>Tardanza</span>
-                <b className="bad">+10:15</b>
+                <b className="bad">+{corte}</b>
               </li>
               <li>
                 <span>3 = 1 falta</span>
