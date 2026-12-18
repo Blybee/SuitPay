@@ -62,6 +62,7 @@ export const CODIGOS_DE_ERROR = {
 
   // --- Fichaje -------------------------------------------------------------
   entrada_ya_registrada: 'entrada_ya_registrada',
+  salida_ya_registrada: 'salida_ya_registrada',
   solicitud_ya_resuelta: 'solicitud_ya_resuelta',
 
   // --- SIRE ----------------------------------------------------------------
@@ -145,6 +146,7 @@ const MENSAJES: Record<CodigoDeError, string> = {
     'Un mes de ese PDF no cabe en un documento. No se guardó nada.',
 
   entrada_ya_registrada: 'Ese trabajador ya tiene una entrada ese día.',
+  salida_ya_registrada: 'Ese trabajador ya tiene una salida ese día.',
   solicitud_ya_resuelta: 'Esa solicitud ya no está pendiente.',
 
   credenciales_sire_invalidas:
@@ -211,6 +213,7 @@ const REINTENTABLE: Record<CodigoDeError, boolean> = {
   historico_no_cabe: false, // pragma: allowlist secret
 
   entrada_ya_registrada: false,
+  salida_ya_registrada: false, // pragma: allowlist secret
   solicitud_ya_resuelta: false,
 
   credenciales_sire_invalidas: false, // pragma: allowlist secret

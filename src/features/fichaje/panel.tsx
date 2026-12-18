@@ -8,12 +8,14 @@ import {
   armarMes,
   cantidadDeDias,
   DIAS_LABORALES,
+  ENCABEZADO_CSV_FICHAJE,
   esDomingoEnLima,
   filtrarFichajesPorSucursal,
   gruposDesdeHorario,
   HORA_DE_ENTRADA_TEXTO,
   inicialesDe,
   isoDeDia,
+  lineaDeCsvFichaje,
   minutosDeHora,
   minutosDelDiaEnLima,
   REGLAS_POR_SUCURSAL,
@@ -23,6 +25,7 @@ import {
   totalesDeCeldas,
 } from '../../domain/fichaje/reglas.ts'
 import type {
+  ClaseDeCelda,
   EstadoDeMarca,
   FiltroDeSucursal,
   HorarioSemanal,
@@ -128,6 +131,34 @@ function partirHoy(iso: string): { anio: number; mes: number; dia: number } {
 interface RegistroDeDia {
   readonly id: string
   readonly hora: string | null
+  readonly horaSalida: string | null
+}
+
+function claseContable(clase: string): ClaseDeCelda {
+  if (
+    clase === 'domingo' ||
+    clase === 'proximo' ||
+    clase === 'presente' ||
+    clase === 'tardanza' ||
+    clase === 'falta' ||
+    clase === 'justificado'
+  ) {
+    return clase
+  }
+  return 'proximo'
+}
+
+function textoDeMarca(marca: MarcaAprobada | null): string {
+  if (marca === null) return 'sin fichar'
+  if (marca.horaEntrada === null && marca.horaSalida === null) {
+    return marca.estadoDia === null
+      ? 'sin hora'
+      : ETIQUETA_DE_ESTADO[marca.estadoDia]
+  }
+  const entrada =
+    marca.horaEntrada === null ? '—' : horaCorta(marca.horaEntrada)
+  const salida = marca.horaSalida === null ? '—' : horaCorta(marca.horaSalida)
+  return `E ${entrada} · S ${salida}`
 }
 
 interface FilaDelMes {
@@ -152,10 +183,11 @@ function filasDelMes(
       registros: Record<number, RegistroDeDia>
     }
   >()
-  const ordenadas = [...marcas].sort(
-    (una, otra) =>
-      (una.horaEntrada?.getTime() ?? 0) - (otra.horaEntrada?.getTime() ?? 0),
-  )
+  const ordenadas = [...marcas].sort((una, otra) => {
+    const minutos = (marca: MarcaAprobada) =>
+      (marca.horaEntrada ?? marca.horaSalida)?.getTime() ?? 0
+    return minutos(una) - minutos(otra)
+  })
   for (const marca of ordenadas) {
     const dia = Number(marca.diaLima.slice(8, 10))
     const actual = porClave.get(marca.nombreClave) ?? {
@@ -164,22 +196,39 @@ function filasDelMes(
       registros: {},
     }
     actual.nombre = marca.nombre
-    actual.marcas[dia] = marca.estadoDia
+    if (marca.estadoDia !== null) actual.marcas[dia] = marca.estadoDia
     actual.registros[dia] = {
       id: marca.id,
       hora: marca.horaEntrada === null ? null : horaCorta(marca.horaEntrada),
+      horaSalida:
+        marca.horaSalida === null ? null : horaCorta(marca.horaSalida),
     }
     porClave.set(marca.nombreClave, actual)
   }
   return [...porClave.entries()]
     .map(([nombreClave, persona]) => {
-      const celdas = armarMes({ anio, mes, hoy, marcas: persona.marcas })
+      const celdas = armarMes({ anio, mes, hoy, marcas: persona.marcas }).map(
+        (celda) => {
+          const registro = persona.registros[celda.dia]
+          const soloSalida =
+            registro !== undefined &&
+            registro.horaSalida !== null &&
+            persona.marcas[celda.dia] === undefined &&
+            celda.clase !== 'domingo'
+          return soloSalida ? { ...celda, clase: 'salida' } : celda
+        },
+      )
       return {
         nombre: persona.nombre,
         nombreClave,
         celdas,
         registros: persona.registros,
-        totales: totalesDeCeldas(celdas),
+        totales: totalesDeCeldas(
+          celdas.map((celda) => ({
+            dia: celda.dia,
+            clase: claseContable(celda.clase),
+          })),
+        ),
       }
     })
     .sort((una, otra) => una.nombre.localeCompare(otra.nombre, 'es'))
@@ -209,6 +258,7 @@ function claseVisual(clase: string): string {
   if (clase === 'tardanza') return 't'
   if (clase === 'falta') return 'f'
   if (clase === 'justificado') return 'j'
+  if (clase === 'salida') return 's'
   return 'n'
 }
 
@@ -223,65 +273,57 @@ function SelectorDeVista({
 }) {
   const [abierto, setAbierto] = useState(false)
   const [activo, setActivo] = useState(0)
-  const raiz = useRef<HTMLDivElement>(null)
+  const listaRef = useRef<HTMLDivElement>(null)
   const listaId = useId()
   const actual = VISTAS.find((cada) => cada.id === vista) ?? VISTAS[0]
-
-  useEffect(() => {
-    if (!abierto) return
-    const cerrar = (evento: PointerEvent) => {
-      if (
-        raiz.current === null ||
-        raiz.current.contains(evento.target as Node)
-      ) {
-        return
-      }
-      setAbierto(false)
-    }
-    document.addEventListener('pointerdown', cerrar)
-    return () => document.removeEventListener('pointerdown', cerrar)
-  }, [abierto])
 
   function etiqueta(cada: (typeof VISTAS)[number]): string {
     if (cada.id === 'aprobaciones') return `${cada.etiqueta} (${pendientes})`
     return cada.etiqueta
   }
 
+  function elegir(id: Vista): void {
+    onElegir(id)
+    listaRef.current?.hidePopover()
+  }
+
   return (
-    <div className="vista-movil" ref={raiz}>
+    <div className="vista-movil">
       <button
         type="button"
         className="vista-disparador"
+        popoverTarget={listaId}
+        popoverTargetAction="toggle"
         aria-haspopup="listbox"
         aria-expanded={abierto}
         aria-controls={listaId}
-        onClick={() => {
-          setActivo(
-            Math.max(
-              0,
-              VISTAS.findIndex((cada) => cada.id === vista),
-            ),
-          )
-          setAbierto((esta) => !esta)
+        onClick={(evento) => {
+          // El click de teclado reabriría el popover después de elegir.
+          if (evento.detail === 0) evento.preventDefault()
         }}
         onKeyDown={(evento) => {
+          const abiertoAhora =
+            listaRef.current?.matches(':popover-open') === true
           if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
             evento.preventDefault()
-            if (!abierto) {
-              setAbierto(true)
+            if (!abiertoAhora) {
+              setActivo(
+                Math.max(
+                  0,
+                  VISTAS.findIndex((cada) => cada.id === vista),
+                ),
+              )
+              listaRef.current?.showPopover()
               return
             }
             setActivo((indiceActual) => {
               const paso = evento.key === 'ArrowDown' ? 1 : -1
               return (indiceActual + paso + VISTAS.length) % VISTAS.length
             })
-          } else if (evento.key === 'Enter' && abierto) {
+          } else if (evento.key === 'Enter' && abiertoAhora) {
             evento.preventDefault()
             const elegido = VISTAS[activo]
-            if (elegido !== undefined) onElegir(elegido.id)
-            setAbierto(false)
-          } else if (evento.key === 'Escape') {
-            setAbierto(false)
+            if (elegido !== undefined) elegir(elegido.id)
           }
         }}
       >
@@ -301,26 +343,31 @@ function SelectorDeVista({
           </svg>
         </span>
       </button>
-      {abierto ? (
-        <ul className="combo-lista" id={listaId} role="listbox">
+      <div
+        ref={listaRef}
+        id={listaId}
+        popover="auto"
+        className="vista-popover"
+        onToggle={(evento) => {
+          if (!(evento.nativeEvent instanceof ToggleEvent)) return
+          setAbierto(evento.nativeEvent.newState === 'open')
+        }}
+      >
+        <ul className="combo-lista" role="listbox">
           {VISTAS.map((cada, indiceVista) => (
             <li key={cada.id} role="presentation">
               <button
                 type="button"
                 role="option"
                 aria-selected={cada.id === vista || indiceVista === activo}
-                onMouseDown={(evento) => {
-                  evento.preventDefault()
-                  onElegir(cada.id)
-                  setAbierto(false)
-                }}
+                onClick={() => elegir(cada.id)}
               >
                 {etiqueta(cada)}
               </button>
             </li>
           ))}
         </ul>
-      ) : null}
+      </div>
     </div>
   )
 }
@@ -397,14 +444,23 @@ export function PanelFichaje() {
   }
 
   function exportar(): void {
-    const lineas = ['trabajador,dia,estado']
+    const lineas = [ENCABEZADO_CSV_FICHAJE]
     for (const fila of filas) {
       for (const celda of fila.celdas) {
         if (celda.clase === 'domingo' || celda.clase === 'proximo') {
           continue
         }
         const iso = isoDeDia(mesVista.anio, mesVista.mes, celda.dia)
-        lineas.push(`${fila.nombre},${iso},${celda.clase}`)
+        const registro = fila.registros[celda.dia]
+        lineas.push(
+          lineaDeCsvFichaje({
+            trabajador: fila.nombre,
+            dia: iso,
+            estado: celda.clase,
+            horaEntrada: registro?.hora ?? null,
+            horaSalida: registro?.horaSalida ?? null,
+          }),
+        )
       }
     }
     const blob = new Blob([lineas.join('\n')], {
@@ -483,11 +539,12 @@ export function PanelFichaje() {
                 <div className="view-head">
                   <div>
                     <h2>
-                      Solicitudes de <em>entrada</em>
+                      Solicitudes de <em>entrada y salida</em>
                     </h2>
                     <p className="sub">
-                      Los trabajadores piden fichar desde el teléfono. La hora
-                      de entrada es la de tu aprobación, no la del envío.
+                      Antes de las 20:00 el teléfono pide la entrada; desde las
+                      20:00, la salida. La hora que queda es la de tu
+                      aprobación. La salida se anota en el día en que se envió.
                     </p>
                   </div>
                   <div className="counter">
@@ -543,11 +600,20 @@ export function PanelFichaje() {
                           <div className="who">
                             <h3>
                               {solicitud.nombre}
+                              {solicitud.tipo === 'salida' ? (
+                                <span className="sello-sucursal sello-salida">
+                                  Salida
+                                </span>
+                              ) : null}
                               <span className="sello-sucursal">
                                 {ETIQUETA_DE_LOCAL[solicitud.sucursal]}
                               </span>
                             </h3>
-                            <p className="sub">Solicitud de entrada</p>
+                            <p className="sub">
+                              {solicitud.tipo === 'salida'
+                                ? 'Solicitud de salida'
+                                : 'Solicitud de entrada'}
+                            </p>
                           </div>
                           <div className="when">
                             <span className="time">
@@ -673,6 +739,10 @@ export function PanelFichaje() {
                   <span>
                     <i className="sw n" />
                     Próximo
+                  </span>
+                  <span>
+                    <i className="sw s" />
+                    Solo salida
                   </span>
                 </div>
               </div>
@@ -1215,16 +1285,24 @@ function FormularioManual({
                     {ETIQUETA_DE_LOCAL[ultimo.sucursal]}
                   </span>
                 </div>
-                <p className="tk-line">Entrada</p>
+                <p className="tk-line">
+                  {ultimo.tipo === 'salida' ? 'Salida' : 'Entrada'}
+                </p>
                 <hr className="dash" />
                 <p className="tk-line">
                   {ultimo.diaLima} · {ultimo.hora}
                 </p>
-                <p className="tk-line">Tipo: ENTRADA</p>
+                <p className="tk-line">
+                  Tipo: {ultimo.tipo === 'salida' ? 'SALIDA' : 'ENTRADA'}
+                </p>
                 <hr className="dash" />
-                <span className={`stamp ${ultimo.estadoDia}`}>
-                  {ETIQUETA_DE_ESTADO[ultimo.estadoDia]}
-                </span>
+                {ultimo.estadoDia === null ? (
+                  <span className="stamp">Salida</span>
+                ) : (
+                  <span className={`stamp ${ultimo.estadoDia}`}>
+                    {ETIQUETA_DE_ESTADO[ultimo.estadoDia]}
+                  </span>
+                )}
                 <div className="bc" />
                 <p className="bc-n">{folioDe(ultimo.folio)}</p>
               </>
@@ -1418,6 +1496,7 @@ const ETIQUETA_DE_CELDA: Record<string, string> = {
   justificado: 'justificado',
   domingo: 'domingo',
   proximo: 'todavía no cierra',
+  salida: 'solo salida',
 }
 
 function notaDeConteo(filtro: FiltroDeSucursal): string {
@@ -1557,7 +1636,9 @@ function PopoverDeDia({
       <p>
         <b>{dia ?? '—'}</b>
         <span>
-          {registro === null ? 'Sin registro' : (registro.hora ?? 'Sin hora')}
+          {registro === null
+            ? 'Sin registro'
+            : `E ${registro.hora ?? '—'} · S ${registro.horaSalida ?? '—'}`}
         </span>
       </p>
       {registro !== null ? (
@@ -2058,25 +2139,25 @@ function FilaDeEquipo({
 }) {
   const [modo, setModo] = useState<'ver' | 'editar' | 'borrar' | 'sacar'>('ver')
   const [hora, setHora] = useState('10:00')
+  const [horaSalida, setHoraSalida] = useState('')
   const [sucursal, setSucursal] = useState<Local>('lampa')
   const [estado, setEstado] = useState<EstadoDeMarca>('presente')
   const [observacion, setObservacion] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const marca = fila.marca
-  const clase = marca === null ? 'n' : claseVisual(marca.estadoDia)
-  const texto =
-    marca === null
-      ? 'sin fichar'
-      : marca.horaEntrada === null
-        ? ETIQUETA_DE_ESTADO[marca.estadoDia]
-        : horaCorta(marca.horaEntrada)
+  const clase =
+    marca === null || marca.estadoDia === null
+      ? 'n'
+      : claseVisual(marca.estadoDia)
+  const texto = textoDeMarca(marca)
 
   function abrirEdicion(): void {
     if (marca === null) return
     setHora(marca.horaEntrada === null ? '10:00' : horaCorta(marca.horaEntrada))
+    setHoraSalida(marca.horaSalida === null ? '' : horaCorta(marca.horaSalida))
     setSucursal(marca.sucursal)
-    setEstado(marca.estadoDia)
+    setEstado(marca.estadoDia ?? 'presente')
     setObservacion(marca.observacion ?? '')
     setError(null)
     setModo('editar')
@@ -2088,7 +2169,7 @@ function FilaDeEquipo({
     setError(null)
     try {
       const respuesta = await editarMarcaFn({
-        data: { id: marca.id, hora, estado, observacion, sucursal },
+        data: { id: marca.id, hora, horaSalida, estado, observacion, sucursal },
       })
       if (!respuesta.ok) {
         setError(mensajeDe(respuesta))
@@ -2136,7 +2217,7 @@ function FilaDeEquipo({
       <div className="roster-fila">
         <span className="mini">{inicialesDe(fila.nombre)}</span>
         <span className="n">{fila.nombre}</span>
-        <span className={`st ${clase}`}>
+        <span className={`st marcas ${clase}`}>
           <i />
           {texto}
           {marca !== null ? (
@@ -2165,7 +2246,7 @@ function FilaDeEquipo({
             <button
               type="button"
               className="icono"
-              aria-label={`Editar entrada de ${fila.nombre}`}
+              aria-label={`Editar fichaje de ${fila.nombre}`}
               aria-expanded={modo === 'editar'}
               onClick={() => {
                 if (modo === 'editar') setModo('ver')
@@ -2193,15 +2274,28 @@ function FilaDeEquipo({
         <div>
           {modo === 'editar' ? (
             <div className="roster-form">
-              <div className="field">
-                <label htmlFor={`hora-${fila.clave}`}>Hora</label>
-                <input
-                  id={`hora-${fila.clave}`}
-                  type="time"
-                  value={hora}
-                  disabled={ocupado}
-                  onChange={(evento) => setHora(evento.target.value)}
-                />
+              <div className="horas-marca">
+                <div className="field">
+                  <label htmlFor={`hora-${fila.clave}`}>Hora de entrada</label>
+                  <input
+                    id={`hora-${fila.clave}`}
+                    type="time"
+                    value={hora}
+                    required
+                    disabled={ocupado}
+                    onChange={(evento) => setHora(evento.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor={`salida-${fila.clave}`}>Hora de salida</label>
+                  <input
+                    id={`salida-${fila.clave}`}
+                    type="time"
+                    value={horaSalida}
+                    disabled={ocupado}
+                    onChange={(evento) => setHoraSalida(evento.target.value)}
+                  />
+                </div>
               </div>
               <div
                 className="pills"

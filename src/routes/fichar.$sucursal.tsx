@@ -11,8 +11,8 @@ export const Route = createFileRoute('/fichar/$sucursal')({
     meta: [
       {
         title: esLocal(params.sucursal)
-          ? `Solicitar entrada — ${ETIQUETA_DE_LOCAL[params.sucursal]}`
-          : 'Solicitar entrada — Fichaje',
+          ? `Fichaje — ${ETIQUETA_DE_LOCAL[params.sucursal]}`
+          : 'Fichaje',
       },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
     ],

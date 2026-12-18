@@ -37,6 +37,46 @@ export const HORA_DE_ENTRADA = minutosDeTextoFijo(HORA_DE_ENTRADA_TEXTO)
 export const TOLERANCIA_DE_ENTRADA = REGLAS_POR_SUCURSAL.lampa.toleranciaMin
 export const MINUTO_DE_TOLERANCIA = HORA_DE_ENTRADA + TOLERANCIA_DE_ENTRADA
 
+/** 20:00 en Lima. Desde este minuto, inclusive, la solicitud es de salida. */
+export const MINUTO_INICIO_SALIDA = 20 * 60
+
+export type TipoDeSolicitud = 'entrada' | 'salida'
+
+/**
+ * El servidor llama esto con su reloj. 19:59 sigue siendo entrada;
+ * 20:00:00 ya es salida.
+ */
+export function tipoDeSolicitudPorHora(instante: Date): TipoDeSolicitud {
+  return minutosDelDiaEnLima(instante) >= MINUTO_INICIO_SALIDA
+    ? 'salida'
+    : 'entrada'
+}
+
+/** Una solicitud vieja, sin campo `tipo`, es de entrada. */
+export function tipoDeSolicitudGuardado(valor: unknown): TipoDeSolicitud {
+  return valor === 'salida' ? 'salida' : 'entrada'
+}
+
+export const ENCABEZADO_CSV_FICHAJE =
+  'trabajador,dia,estado,hora_entrada,hora_salida'
+
+/** Columnas al final: quien leía trabajador, día y estado sigue en el mismo orden. */
+export function lineaDeCsvFichaje(fila: {
+  readonly trabajador: string
+  readonly dia: string
+  readonly estado: string
+  readonly horaEntrada: string | null
+  readonly horaSalida: string | null
+}): string {
+  return [
+    fila.trabajador,
+    fila.dia,
+    fila.estado,
+    fila.horaEntrada ?? '',
+    fila.horaSalida ?? '',
+  ].join(',')
+}
+
 export type FiltroDeSucursal = Local | 'todas'
 
 /** Un fichaje viejo, sin campo, cuenta como Lampa. */
