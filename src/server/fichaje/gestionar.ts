@@ -1,5 +1,9 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
-import type { DocumentData, DocumentSnapshot } from 'firebase-admin/firestore'
+import type {
+  DocumentData,
+  DocumentReference,
+  DocumentSnapshot,
+} from 'firebase-admin/firestore'
 import { diaEnLima } from '../../domain/anulacion/ventana.ts'
 import { planificarLoteManual } from '../../domain/fichaje/lote-manual.ts'
 import { esLocal } from '../../domain/locales/mapa.ts'
@@ -15,8 +19,13 @@ import {
   nombreParaMostrar,
   semanaCompleta,
   sucursalDeFichaje,
+  tipoDeSolicitudGuardado,
+  tipoDeSolicitudPorHora,
 } from '../../domain/fichaje/reglas.ts'
-import type { EstadoDeMarca } from '../../domain/fichaje/reglas.ts'
+import type {
+  EstadoDeMarca,
+  TipoDeSolicitud,
+} from '../../domain/fichaje/reglas.ts'
 import { fallar } from '../errores.ts'
 import { bd, COLECCIONES, DOCUMENTOS } from '../firebase/admin.ts'
 
@@ -59,6 +68,7 @@ export interface ResultadoDeLoteManual {
 export interface ResultadoDeSolicitud {
   readonly id: string
   readonly repetida: boolean
+  readonly tipo: TipoDeSolicitud
 }
 
 interface NombreDeRoster {
@@ -121,21 +131,59 @@ function candadoPendiente(clave: string) {
   return bd().collection(COLECCIONES.fichajeReservas).doc(`pendiente__${clave}`)
 }
 
+function candadoPendienteSalida(clave: string) {
+  return bd()
+    .collection(COLECCIONES.fichajeReservas)
+    .doc(`pendiente_salida__${clave}`)
+}
+
+function candadoDe(clave: string, tipo: TipoDeSolicitud) {
+  return tipo === 'salida'
+    ? candadoPendienteSalida(clave)
+    : candadoPendiente(clave)
+}
+
+function instanteGuardado(valor: unknown): Date | null {
+  if (valor instanceof Timestamp) return valor.toDate()
+  return null
+}
+
+function tieneHoraSalida(valor: unknown): boolean {
+  return valor !== null && valor !== undefined
+}
+
+/**
+ * El tipo lo decide el reloj del servidor (`ahora`), nunca el cliente.
+ * El tercer argumento existe para las pruebas: en producción es `new Date()`.
+ */
 export async function solicitarEntrada(
   crudo: string,
   sucursalEntrada?: Local,
+  ahora: Date = new Date(),
 ): Promise<ResultadoDeSolicitud> {
   const nombre = nombreParaMostrar(crudo)
   if (nombre === null) fallar('peticion_invalida', { campo: 'nombre' })
   const sucursal = sucursalEscrita(sucursalEntrada)
   const clave = claveDeNombre(nombre)
+  const tipo = tipoDeSolicitudPorHora(ahora)
 
   const id = await bd().runTransaction(async (tx) => {
-    const candado = candadoPendiente(clave)
+    const candado = candadoDe(clave, tipo)
     const existente = await tx.get(candado)
     if (existente.exists) {
       const previo = existente.get('fichajeId')
-      if (typeof previo === 'string') return { id: previo, repetida: true }
+      if (typeof previo === 'string') {
+        const ficha = await tx.get(
+          bd().collection(COLECCIONES.fichajes).doc(previo),
+        )
+        return {
+          id: previo,
+          repetida: true,
+          tipo: ficha.exists
+            ? tipoDeSolicitudGuardado(ficha.get('tipo'))
+            : tipo,
+        }
+      }
     }
 
     const ref = bd().collection(COLECCIONES.fichajes).doc()
@@ -143,9 +191,10 @@ export async function solicitarEntrada(
       nombre,
       nombreClave: clave,
       sucursal,
+      tipo,
       origen: 'solicitud',
       estadoSolicitud: 'pendiente',
-      solicitadaEn: FieldValue.serverTimestamp(),
+      solicitadaEn: Timestamp.fromDate(ahora),
       horaEntrada: null,
       diaLima: null,
       estadoDia: null,
@@ -155,30 +204,40 @@ export async function solicitarEntrada(
       folio: null,
     })
     tx.set(candado, { fichajeId: ref.id })
-    return { id: ref.id, repetida: false }
+    return { id: ref.id, repetida: false, tipo } // pragma: allowlist secret
   })
 
   return id
 }
 
 /**
- * Aprueba las solicitudes pendientes. La hora de entrada es el instante de
- * esta llamada, la misma para todo el lote. Si el trabajador ya tiene marca
- * ese día, esa solicitud se salta; si era la única, se rechaza la operación.
- * Aprobar una ya aprobada no vuelve a escribir la hora.
+ * Aprueba solicitudes pendientes. La hora escrita es el instante de esta
+ * llamada —el reloj del servidor—, igual para la entrada y para la salida.
+ *
+ * La entrada usa el día Lima de la aprobación. Si ese día ya tiene registro,
+ * se salta; si era la única, falla con `entrada_ya_registrada`.
+ *
+ * La salida usa el día Lima de `solicitadaEn`, para que una aprobación
+ * pasada la medianoche quede en el día del envío. Si ese día ya tiene
+ * `horaSalida`, falla con `salida_ya_registrada`. Si hay entrada, la salida
+ * se agrega a ese documento sin tocar estado, folio ni tardanzas. Si no hay
+ * entrada, se guarda un registro del día solo con salida. La solicitud queda
+ * aprobada sin `diaLima` ni `estadoDia`, así el mes no duplica la fila.
+ *
+ * `ahora` es el reloj del servidor. El argumento existe para las pruebas.
  */
 export async function aprobarSolicitudes(
   ids: readonly string[],
   uid: string,
+  ahora: Date = new Date(),
 ): Promise<number> {
   const unicos = [
     ...new Set(ids.map((id) => id.trim()).filter((id) => id.length > 0)),
   ]
   if (unicos.length === 0) fallar('peticion_invalida', { campo: 'ids' })
 
-  const ahora = new Date()
-  const dia = diaEnLima(ahora)
   const marca = Timestamp.fromDate(ahora)
+  const diaDeEntrada = diaEnLima(ahora)
 
   return bd().runTransaction(async (tx) => {
     const contadorRef = referenciaDeRuta(DOCUMENTOS.contadorFichajes)
@@ -196,22 +255,56 @@ export async function aprobarSolicitudes(
       (ficha) => ficha.exists && ficha.get('estadoSolicitud') === 'pendiente',
     )
 
-    const reservas = []
+    const casos: {
+      ficha: DocumentSnapshot
+      tipo: TipoDeSolicitud
+      clave: string
+      nombre: string
+      dia: string
+      reservaRef: DocumentReference
+      reserva: DocumentSnapshot
+      candadoRef: DocumentReference
+      candado: DocumentSnapshot
+      diaDoc: DocumentSnapshot | null
+    }[] = []
     for (const ficha of pendientes) {
+      const tipo = tipoDeSolicitudGuardado(ficha.get('tipo'))
       const clave = String(ficha.get('nombreClave'))
+      const dia =
+        tipo === 'salida'
+          ? diaEnLima(instanteGuardado(ficha.get('solicitadaEn')) ?? ahora)
+          : diaDeEntrada
       const reservaRef = reservaDeDia(clave, dia)
-      const candadoRef = candadoPendiente(clave)
-      reservas.push({
+      const candadoRef = candadoDe(clave, tipo)
+      const reserva = await tx.get(reservaRef)
+      let diaDoc: DocumentSnapshot | null = null
+      if (tipo === 'salida' && reserva.exists) {
+        const idDia = reserva.get('fichajeId')
+        if (typeof idDia === 'string') {
+          diaDoc = await tx.get(
+            bd().collection(COLECCIONES.fichajes).doc(idDia),
+          )
+        }
+      }
+      casos.push({
         ficha,
+        tipo,
         clave,
         nombre: String(ficha.get('nombre')),
+        dia,
         reservaRef,
-        reserva: await tx.get(reservaRef),
+        reserva,
+        candadoRef,
         candado: await tx.get(candadoRef),
+        diaDoc,
       })
     }
 
-    const libres = reservas.filter((cada) => !cada.reserva.exists)
+    const ocupada = (caso: (typeof casos)[number]): boolean =>
+      caso.tipo === 'entrada'
+        ? caso.reserva.exists
+        : caso.diaDoc?.exists === true &&
+          tieneHoraSalida(caso.diaDoc.get('horaSalida'))
 
     if (unicos.length === 1 && pendientes.length === 0) {
       const ficha = fichas[0]
@@ -220,54 +313,146 @@ export async function aprobarSolicitudes(
       fallar('solicitud_ya_resuelta')
     }
 
-    if (unicos.length === 1 && pendientes.length === 1 && libres.length === 0) {
-      fallar('entrada_ya_registrada')
+    const unico = casos[0]
+    if (
+      unicos.length === 1 &&
+      casos.length === 1 &&
+      unico !== undefined &&
+      ocupada(unico)
+    ) {
+      fallar(
+        unico.tipo === 'salida'
+          ? 'salida_ya_registrada'
+          : 'entrada_ya_registrada',
+      )
     }
 
+    const libres = casos.filter((caso) => !ocupada(caso))
     if (libres.length === 0) return 0
 
     let folio = ultimoNumero(contador.data())
     const roster = leerRoster(rosterSnap.data())
     const horarios = horariosDesde(rosterSnap.get('horarios'))
-    let ultimoNombre = ''
-    let ultimoEstado: EstadoDeMarca = 'presente'
-    let ultimoSucursal: Local = 'lampa'
+    let ultimoPayload: Record<string, unknown> | null = null
 
-    for (const cada of libres) {
-      folio += 1
-      const decision = estadoAlAprobar({
-        instante: ahora,
-        sucursalDocumento: cada.ficha.get('sucursal'),
-        horaEntradaMinutos: horaDeEntradaDe(
-          horarios,
-          cada.clave,
-          indiceDeSemanaEnLima(ahora),
-          sucursalDeFichaje(cada.ficha.get('sucursal')),
-        ),
-      })
-      tx.update(cada.ficha.ref, {
-        estadoSolicitud: 'aprobada',
-        sucursal: decision.sucursal,
-        horaEntrada: marca,
-        diaLima: dia,
-        estadoDia: decision.estado,
-        resueltaPor: uid,
-        resueltaEn: marca,
-        folio,
-      })
-      tx.set(cada.reservaRef, { fichajeId: cada.ficha.id, diaLima: dia })
+    for (const caso of libres) {
+      const sucursal = sucursalDeFichaje(caso.ficha.get('sucursal'))
+      if (!roster.some((fila) => fila.clave === caso.clave)) {
+        roster.push({ clave: caso.clave, nombre: caso.nombre })
+      }
+
+      if (caso.tipo === 'entrada') {
+        folio += 1
+        const decision = estadoAlAprobar({
+          instante: ahora,
+          sucursalDocumento: caso.ficha.get('sucursal'),
+          horaEntradaMinutos: horaDeEntradaDe(
+            horarios,
+            caso.clave,
+            indiceDeSemanaEnLima(ahora),
+            sucursal,
+          ),
+        })
+        tx.update(caso.ficha.ref, {
+          estadoSolicitud: 'aprobada',
+          tipo: 'entrada',
+          sucursal: decision.sucursal,
+          horaEntrada: marca,
+          diaLima: caso.dia,
+          estadoDia: decision.estado,
+          resueltaPor: uid,
+          resueltaEn: marca,
+          folio,
+        })
+        tx.set(caso.reservaRef, { fichajeId: caso.ficha.id, diaLima: caso.dia })
+        ultimoPayload = {
+          nombre: caso.nombre,
+          folio,
+          diaLima: caso.dia,
+          sucursal: decision.sucursal,
+          horaEntrada: marca,
+          estadoDia: decision.estado,
+          origen: 'solicitud',
+          tipo: 'entrada',
+          hora: horaCorta(ahora),
+        }
+      } else {
+        const solicitada = caso.ficha.get('solicitadaEn')
+        const salidaSolicitadaEn =
+          solicitada instanceof Timestamp ? solicitada : marca
+        let diaId: string
+        let folioDia: number
+        let horaEntrada: Timestamp | null = null
+        let estadoDia: EstadoDeMarca | null = null
+
+        if (caso.diaDoc?.exists === true) {
+          diaId = caso.diaDoc.id
+          const folioExistente = caso.diaDoc.get('folio')
+          folioDia = typeof folioExistente === 'number' ? folioExistente : folio
+          const entrada = caso.diaDoc.get('horaEntrada')
+          horaEntrada = entrada instanceof Timestamp ? entrada : null
+          const estado = caso.diaDoc.get('estadoDia')
+          estadoDia = esEstado(estado) ? estado : null
+          tx.update(caso.diaDoc.ref, {
+            horaSalida: marca,
+            salidaAprobadaPor: uid,
+            salidaSolicitadaEn,
+          })
+        } else {
+          folio += 1
+          folioDia = folio
+          const ref = bd().collection(COLECCIONES.fichajes).doc()
+          diaId = ref.id
+          tx.set(ref, {
+            nombre: caso.nombre,
+            nombreClave: caso.clave,
+            sucursal,
+            origen: 'solicitud',
+            estadoSolicitud: 'aprobada',
+            tipo: 'salida',
+            solicitadaEn: salidaSolicitadaEn,
+            horaEntrada: null,
+            horaSalida: marca,
+            salidaAprobadaPor: uid,
+            salidaSolicitadaEn,
+            diaLima: caso.dia,
+            resueltaPor: uid,
+            resueltaEn: marca,
+            observacion: null,
+            folio: folioDia,
+          })
+        }
+
+        tx.set(caso.reservaRef, { fichajeId: diaId, diaLima: caso.dia })
+        tx.update(caso.ficha.ref, {
+          estadoSolicitud: 'aprobada',
+          tipo: 'salida',
+          sucursal,
+          resueltaPor: uid,
+          resueltaEn: marca,
+          diaLima: FieldValue.delete(),
+          estadoDia: FieldValue.delete(),
+        })
+        ultimoPayload = {
+          nombre: caso.nombre,
+          folio: folioDia,
+          diaLima: caso.dia,
+          sucursal,
+          horaEntrada,
+          horaSalida: marca,
+          estadoDia,
+          origen: 'solicitud',
+          tipo: 'salida',
+          hora: horaCorta(ahora),
+        }
+      }
+
       if (
-        cada.candado.exists &&
-        cada.candado.get('fichajeId') === cada.ficha.id
+        caso.candado.exists &&
+        caso.candado.get('fichajeId') === caso.ficha.id
       ) {
-        tx.delete(cada.candado.ref)
+        tx.delete(caso.candado.ref)
       }
-      if (!roster.some((fila) => fila.clave === cada.clave)) {
-        roster.push({ clave: cada.clave, nombre: cada.nombre })
-      }
-      ultimoNombre = cada.nombre
-      ultimoEstado = decision.estado
-      ultimoSucursal = decision.sucursal
     }
 
     tx.set(contadorRef, {
@@ -275,16 +460,7 @@ export async function aprobarSolicitudes(
       actualizadoEn: FieldValue.serverTimestamp(),
     })
     tx.set(rosterRef, { nombres: roster }, { merge: true })
-    tx.set(ultimoRef, {
-      nombre: ultimoNombre,
-      folio,
-      diaLima: dia,
-      sucursal: ultimoSucursal,
-      horaEntrada: marca,
-      estadoDia: ultimoEstado,
-      origen: 'solicitud',
-      hora: horaCorta(ahora),
-    })
+    if (ultimoPayload !== null) tx.set(ultimoRef, ultimoPayload)
 
     return libres.length
   })
@@ -305,7 +481,10 @@ export async function rechazarSolicitud(
     if (estado !== 'pendiente') fallar('solicitud_ya_resuelta')
 
     const clave = String(ficha.get('nombreClave'))
-    const candadoRef = candadoPendiente(clave)
+    const candadoRef = candadoDe(
+      clave,
+      tipoDeSolicitudGuardado(ficha.get('tipo')),
+    )
     const candado = await tx.get(candadoRef)
 
     tx.update(ref, {
@@ -499,6 +678,8 @@ export async function editarMarca(
   id: string,
   cambio: {
     hora: string
+    /** `null` borra la salida. Omitirla deja la que ya está. */
+    horaSalida?: string | null
     estado: EstadoDeMarca
     observacion: string
     sucursal?: Local
@@ -525,31 +706,51 @@ export async function editarMarca(
     const observacion = cambio.observacion.trim().slice(0, 400)
     const marca = Timestamp.fromDate(instante)
     const sucursal = sucursalDeFichaje(cambio.sucursal ?? ficha.get('sucursal'))
-
-    tx.update(ref, {
+    const parche: Record<string, unknown> = {
       sucursal,
       horaEntrada: marca,
       estadoDia: cambio.estado,
       observacion: observacion.length > 0 ? observacion : null,
       resueltaPor: uid,
       resueltaEn: FieldValue.serverTimestamp(),
-    })
+    }
+    let horaSalidaUltimo: string | null | undefined
+    if (cambio.horaSalida === null || cambio.horaSalida === '') {
+      parche['horaSalida'] = FieldValue.delete()
+      parche['salidaAprobadaPor'] = FieldValue.delete()
+      parche['salidaSolicitadaEn'] = FieldValue.delete()
+      horaSalidaUltimo = null
+    } else if (cambio.horaSalida !== undefined) {
+      const instanteSalida = instanteDesdeFechaHoraLima(dia, cambio.horaSalida)
+      if (instanteSalida === null) {
+        fallar('peticion_invalida', { campo: 'horaSalida' })
+      }
+      parche['horaSalida'] = Timestamp.fromDate(instanteSalida)
+      parche['salidaAprobadaPor'] = uid
+      horaSalidaUltimo = cambio.horaSalida
+    }
+
+    tx.update(ref, parche)
 
     if (
       ultimo.exists &&
       ultimo.get('folio') === ficha.get('folio') &&
       ultimo.get('diaLima') === dia
     ) {
-      tx.set(
-        ultimoRef,
-        {
-          sucursal,
-          horaEntrada: marca,
-          hora: cambio.hora,
-          estadoDia: cambio.estado,
-        },
-        { merge: true },
-      )
+      const parcheUltimo: Record<string, unknown> = {
+        sucursal,
+        horaEntrada: marca,
+        hora: cambio.hora,
+        estadoDia: cambio.estado,
+      }
+      if (horaSalidaUltimo === null) {
+        parcheUltimo['horaSalida'] = FieldValue.delete()
+      } else if (horaSalidaUltimo !== undefined) {
+        parcheUltimo['horaSalida'] = Timestamp.fromDate(
+          instanteDesdeFechaHoraLima(dia, horaSalidaUltimo) ?? instante,
+        )
+      }
+      tx.set(ultimoRef, parcheUltimo, { merge: true })
     }
   })
 }
@@ -611,6 +812,7 @@ export async function eliminarHistorial(clave: string): Promise<void> {
     }
   }
   lote.delete(candadoPendiente(limpia))
+  lote.delete(candadoPendienteSalida(limpia))
 
   const rosterRef = referenciaDeRuta(DOCUMENTOS.rosterFichaje)
   const rosterSnap = await rosterRef.get()

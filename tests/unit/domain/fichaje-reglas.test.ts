@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   armarMes,
   convertirTardanzas,
+  ENCABEZADO_CSV_FICHAJE,
   esDomingoEnLima,
   estadoAlAprobar,
   estadoPorHoraDeEntrada,
@@ -11,14 +12,55 @@ import {
   horariosDesde,
   indiceDeSemanaEnLima,
   instanteDesdeFechaHoraLima,
+  lineaDeCsvFichaje,
   minutosDeHora,
   minutosDelDiaEnLima,
   nombreParaMostrar,
   sucursalDeFichaje,
   textoDeCorte,
   textoDeMinutos,
+  tipoDeSolicitudGuardado,
+  tipoDeSolicitudPorHora,
   totalesDeCeldas,
 } from '#/domain/fichaje/reglas.ts'
+
+describe('salida desde las 20:00 en Lima', () => {
+  it('19:59 es entrada y 20:00 ya es salida', () => {
+    const antes = new Date('2026-06-15T19:59:59-05:00')
+    const enPunto = new Date('2026-06-15T20:00:00-05:00')
+
+    expect(minutosDelDiaEnLima(antes)).toBe(19 * 60 + 59)
+    expect(tipoDeSolicitudPorHora(antes)).toBe('entrada')
+    expect(minutosDelDiaEnLima(enPunto)).toBe(20 * 60)
+    expect(tipoDeSolicitudPorHora(enPunto)).toBe('salida')
+    expect(tipoDeSolicitudGuardado(undefined)).toBe('entrada')
+    expect(tipoDeSolicitudGuardado('salida')).toBe('salida')
+  })
+
+  it('el CSV conserva las tres columnas viejas y agrega las horas al final', () => {
+    expect(ENCABEZADO_CSV_FICHAJE).toBe(
+      'trabajador,dia,estado,hora_entrada,hora_salida',
+    )
+    expect(
+      lineaDeCsvFichaje({
+        trabajador: 'Ana Quispe',
+        dia: '2026-06-15',
+        estado: 'presente',
+        horaEntrada: '10:04',
+        horaSalida: '20:12',
+      }),
+    ).toBe('Ana Quispe,2026-06-15,presente,10:04,20:12')
+    expect(
+      lineaDeCsvFichaje({
+        trabajador: 'Mia Rios',
+        dia: '2026-06-15',
+        estado: 'salida',
+        horaEntrada: null,
+        horaSalida: '20:30',
+      }),
+    ).toBe('Mia Rios,2026-06-15,salida,,20:30')
+  })
+})
 
 describe('ventana de entrada en Lima', () => {
   it('las 10:15 siguen siendo presente y las 10:16 ya son tardanza', () => {

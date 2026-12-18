@@ -7,10 +7,12 @@ import {
   horariosDesde,
   isoDeDia,
   sucursalDeFichaje,
+  tipoDeSolicitudGuardado,
 } from '../../domain/fichaje/reglas.ts'
 import type {
   EstadoDeMarca,
   HorarioSemanal,
+  TipoDeSolicitud,
 } from '../../domain/fichaje/reglas.ts'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
 
@@ -18,6 +20,7 @@ export interface SolicitudPendiente {
   readonly id: string
   readonly nombre: string
   readonly sucursal: Local
+  readonly tipo: TipoDeSolicitud
   readonly solicitadaEn: Date | null
 }
 
@@ -27,8 +30,10 @@ export interface MarcaAprobada {
   readonly nombreClave: string
   readonly sucursal: Local
   readonly diaLima: string
-  readonly estadoDia: EstadoDeMarca
+  /** Null cuando el día solo tiene salida: no cuenta como presente ni falta. */
+  readonly estadoDia: EstadoDeMarca | null
   readonly horaEntrada: Date | null
+  readonly horaSalida: Date | null
   readonly folio: number | null
   readonly observacion: string | null
   readonly origen: 'solicitud' | 'manual'
@@ -40,7 +45,8 @@ export interface UltimoRegistro {
   readonly sucursal: Local
   readonly diaLima: string
   readonly hora: string
-  readonly estadoDia: EstadoDeMarca
+  readonly estadoDia: EstadoDeMarca | null
+  readonly tipo: TipoDeSolicitud
 }
 
 export interface PersonaDeRoster {
@@ -92,6 +98,7 @@ export function usarColaFichaje(): {
           id: documento.id,
           nombre: String(documento.get('nombre') ?? ''),
           sucursal: sucursalDeFichaje(documento.get('sucursal')),
+          tipo: tipoDeSolicitudGuardado(documento.get('tipo')),
           solicitadaEn: aFecha(documento.get('solicitadaEn')),
         }))
         lista.sort(
@@ -135,7 +142,17 @@ export function usarMesFichaje(
             if (documento.get('estadoSolicitud') !== 'aprobada') return []
             const estado = documento.get('estadoDia')
             const diaLima = documento.get('diaLima')
-            if (!esEstado(estado) || typeof diaLima !== 'string') return []
+            const horaEntrada = aFecha(documento.get('horaEntrada'))
+            const horaSalida = aFecha(documento.get('horaSalida'))
+            const estadoDia = esEstado(estado) ? estado : null
+            if (typeof diaLima !== 'string') return []
+            if (
+              estadoDia === null &&
+              horaEntrada === null &&
+              horaSalida === null
+            ) {
+              return []
+            }
             const origen =
               documento.get('origen') === 'manual' ? 'manual' : 'solicitud'
             const folio = documento.get('folio')
@@ -146,8 +163,9 @@ export function usarMesFichaje(
                 nombreClave: String(documento.get('nombreClave') ?? ''),
                 sucursal: sucursalDeFichaje(documento.get('sucursal')),
                 diaLima,
-                estadoDia: estado,
-                horaEntrada: aFecha(documento.get('horaEntrada')),
+                estadoDia,
+                horaEntrada,
+                horaSalida,
                 folio: typeof folio === 'number' ? folio : null,
                 observacion:
                   typeof documento.get('observacion') === 'string'
@@ -218,7 +236,9 @@ export function usarUltimoFichaje(): UltimoRegistro | null {
           return
         }
         const estado = instantanea.get('estadoDia')
-        if (!esEstado(estado)) {
+        const tipo = tipoDeSolicitudGuardado(instantanea.get('tipo'))
+        const estadoDia = esEstado(estado) ? estado : null
+        if (estadoDia === null && tipo !== 'salida') {
           setUltimo(null)
           return
         }
@@ -229,7 +249,8 @@ export function usarUltimoFichaje(): UltimoRegistro | null {
           sucursal: sucursalDeFichaje(instantanea.get('sucursal')),
           diaLima: String(instantanea.get('diaLima') ?? ''),
           hora: String(instantanea.get('hora') ?? ''),
-          estadoDia: estado,
+          estadoDia,
+          tipo,
         })
       },
     )

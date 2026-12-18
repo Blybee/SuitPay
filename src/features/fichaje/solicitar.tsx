@@ -6,7 +6,9 @@ import type { Local } from '../../domain/locales/mapa.ts'
 import {
   REGLAS_POR_SUCURSAL,
   textoDeCorte,
+  tipoDeSolicitudPorHora,
 } from '../../domain/fichaje/reglas.ts'
+import type { TipoDeSolicitud } from '../../domain/fichaje/reglas.ts'
 import { solicitarEntradaFn } from './fichaje.funciones.ts'
 import './fichaje.css'
 
@@ -43,12 +45,15 @@ export function PaginaSolicitarEntrada({
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [enviada, setEnviada] = useState<'nueva' | 'repetida' | null>(null)
+  const [tipoEnviado, setTipoEnviado] = useState<TipoDeSolicitud>('entrada')
   const idNombre = useId()
   const idError = useId()
   const piezas = reloj(ahora)
   const etiqueta = ETIQUETA_DE_LOCAL[sucursal]
   const reglas = REGLAS_POR_SUCURSAL[sucursal]
   const corte = textoDeCorte(sucursal)
+  const esSalida = tipoDeSolicitudPorHora(ahora) === 'salida'
+  const verbo = esSalida ? 'salida' : 'entrada'
 
   useEffect(() => {
     const id = window.setInterval(() => setAhora(new Date()), 1000)
@@ -56,8 +61,8 @@ export function PaginaSolicitarEntrada({
   }, [])
 
   useEffect(() => {
-    document.title = `Solicitar entrada — ${etiqueta}`
-  }, [etiqueta])
+    document.title = `Solicitar ${verbo} — ${etiqueta}`
+  }, [etiqueta, verbo])
 
   useEffect(() => {
     const guardado = window.localStorage.getItem(CLAVE_NOMBRE)
@@ -81,6 +86,7 @@ export function PaginaSolicitarEntrada({
         return
       }
       window.localStorage.setItem(CLAVE_NOMBRE, nombre.trim())
+      setTipoEnviado(respuesta.tipo === 'salida' ? 'salida' : 'entrada')
       setEnviada(respuesta.repetida === true ? 'repetida' : 'nueva')
     } finally {
       setOcupado(false)
@@ -116,9 +122,13 @@ export function PaginaSolicitarEntrada({
                 {enviada === 'repetida' ? 'Ya estaba enviada' : 'Enviada'}
               </h2>
               <p className="sub">
-                {enviada === 'repetida'
-                  ? 'Ya hay una solicitud tuya en espera. El jefe la confirma y esa hora será tu entrada.'
-                  : 'El jefe tiene que aprobarla. La hora de entrada es la de esa aprobación, no la de este envío.'}
+                {tipoEnviado === 'salida'
+                  ? enviada === 'repetida'
+                    ? 'Ya hay una solicitud de salida tuya en espera. El jefe la confirma y esa hora será tu salida.'
+                    : 'El jefe tiene que aprobarla. La hora de salida es la de esa aprobación, no la de este envío, y queda en el día en que la enviaste.'
+                  : enviada === 'repetida'
+                    ? 'Ya hay una solicitud tuya en espera. El jefe la confirma y esa hora será tu entrada.'
+                    : 'El jefe tiene que aprobarla. La hora de entrada es la de esa aprobación, no la de este envío.'}
               </p>
               <div className="form-acts">
                 <button
@@ -133,7 +143,7 @@ export function PaginaSolicitarEntrada({
           ) : (
             <form className="panel" onSubmit={(evento) => void enviar(evento)}>
               <div className="panel-h">
-                <span>Nueva solicitud</span>
+                <span>{esSalida ? 'Nueva salida' : 'Nueva entrada'}</span>
                 <span>{etiqueta}</span>
               </div>
               <div className="form-cuerpo">
@@ -167,7 +177,7 @@ export function PaginaSolicitarEntrada({
                     aria-busy={ocupado}
                     disabled={ocupado}
                   >
-                    Enviar solicitud
+                    {esSalida ? 'Enviar salida' : 'Enviar entrada'}
                   </button>
                 </div>
               </div>

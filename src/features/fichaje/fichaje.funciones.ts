@@ -23,6 +23,8 @@ export interface RespuestaDeFichaje {
   readonly ok: boolean
   readonly id?: string
   readonly repetida?: boolean
+  /** Lo decide el reloj del servidor, no el formulario. */
+  readonly tipo?: 'entrada' | 'salida'
   readonly cantidad?: number
   readonly folio?: number
   /** Frase del lote: días registrados y días que ya tenían entrada. */
@@ -59,7 +61,12 @@ export const solicitarEntradaFn = createServerFn({ method: 'POST' })
         data.nombre,
         data.sucursal ?? 'lampa',
       )
-      return { ok: true, id: resultado.id, repetida: resultado.repetida }
+      return {
+        ok: true,
+        id: resultado.id,
+        repetida: resultado.repetida,
+        tipo: resultado.tipo,
+      }
     }),
   )
 
@@ -151,6 +158,10 @@ export const editarMarcaFn = createServerFn({ method: 'POST' })
     z.object({
       id: z.string().min(1),
       hora: z.string().regex(/^\d{2}:\d{2}$/),
+      horaSalida: z
+        .string()
+        .regex(/^$|^\d{2}:\d{2}$/)
+        .optional(),
       estado: ESTADOS,
       observacion: z.string().max(400),
       sucursal: SUCURSALES.optional(),
@@ -163,6 +174,12 @@ export const editarMarcaFn = createServerFn({ method: 'POST' })
         data.id,
         {
           hora: data.hora,
+          horaSalida:
+            data.horaSalida === undefined
+              ? undefined
+              : data.horaSalida === ''
+                ? null
+                : data.horaSalida,
           estado: data.estado,
           observacion: data.observacion,
           sucursal: data.sucursal,
