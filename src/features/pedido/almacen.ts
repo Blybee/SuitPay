@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { partirPedido } from '../../domain/pedido/partir.ts'
+import type { RepartoDeLinea } from '../../domain/pedido/partir.ts'
 import {
   calcularLineas,
   calcularTotal,
@@ -22,6 +24,8 @@ import {
 import { CLAVES, leer } from '../../infra/local/almacenes.ts'
 import type { PedidoPersistido } from '../../infra/local/pedido.ts'
 import { generarClaveDeIdempotencia } from '../emision/clave.ts'
+import { usarCaptura } from '../captura/estado.ts'
+import type { FaseDeCaptura } from '../captura/estado.ts'
 import type { FechaDeDeudaOrigen } from '../../domain/vecinos/deudas.ts'
 
 /**
@@ -78,9 +82,10 @@ interface AccionesDelPedido {
   /**
    * Antepone un bloque y conserva su orden. Omite códigos que ya están.
    */
-  anteponerLineas: (
-    entrantes: readonly LineaDePedido[],
-  ) => { agregadas: number; omitidas: number }
+  anteponerLineas: (entrantes: readonly LineaDePedido[]) => {
+    agregadas: number
+    omitidas: number
+  }
   cambiarCantidad: (indice: number, cantidad: number) => void
   cambiarPrecio: (indice: number, precio: Centimos) => void
   quitarLinea: (indice: number) => void
@@ -138,7 +143,33 @@ interface AccionesDelPedido {
   fijarModoCotizacion: (valor: boolean) => void
   abrirSegundo: () => void
   conmutarSlot: () => void
+  /**
+   * Parte el pedido del slot activo hacia el otro. El activo conserva tipo,
+   * cliente, cotización y modo; el otro abre (si estaba cerrado) como nota
+   * de venta, sin orígenes. No cambia de slot. Si no puede, no toca nada.
+   */
+  partirHaciaElOtroSlot: (
+    reparto: readonly RepartoDeLinea[],
+  ) => ResultadoDePartirSlot
+  /** Bloqueos que no dependen del reparto: destino, vecino o captura. */
+  impedimentoParaPartir: () => MotivoDeNoPartir | null
 }
+
+export type MotivoDeNoPartir =
+  | 'destino_ocupado'
+  | 'pedido_de_vecino'
+  | 'captura_en_revision'
+  | 'mitad_vacia'
+  | 'cantidad_invalida'
+  | 'reparto_invalido'
+
+export type ResultadoDePartirSlot =
+  | {
+      readonly ok: true
+      readonly totalPropio: Centimos
+      readonly totalAjeno: Centimos
+    }
+  | { readonly ok: false; readonly motivo: MotivoDeNoPartir }
 
 export type AlmacenDelPedido = EstadoDelPedido & AccionesDelPedido
 
@@ -159,7 +190,6 @@ const ESTADO_INICIAL: EstadoDelPedido = {
   segundoAbierto: false,
 }
 
-
 const VACIO_CONTENIDO: Omit<
   EstadoDelPedido,
   'restaurando' | 'slotActivo' | 'segundoAbierto'
@@ -179,6 +209,40 @@ const VACIO_CONTENIDO: Omit<
 
 let inactivo: typeof VACIO_CONTENIDO | null = null
 
+/**
+ * Olvida la copia en memoria del slot que no está en pantalla. `restaurar`
+ * la vuelve a leer de IndexedDB. Las pruebas lo usan para imitar una recarga;
+ * en el navegador el módulo nace así.
+ */
+export function olvidarOtroSlotEnMemoria(): void {
+  inactivo = null
+}
+
+export function capturaEstaEnRevision(fase: FaseDeCaptura): boolean {
+  return fase === 'revision' || fase === 'revision_texto'
+}
+
+function pedidoVieneDeVecino(estado: {
+  readonly generacionPedido: number | null
+  readonly fechasDeuda: readonly FechaDeDeudaOrigen[] | null
+}): boolean {
+  return (
+    estado.generacionPedido !== null ||
+    (estado.fechasDeuda !== null && estado.fechasDeuda.length > 0)
+  )
+}
+
+function impedimentoActual(estado: EstadoDelPedido): MotivoDeNoPartir | null {
+  if (capturaEstaEnRevision(usarCaptura.getState().fase)) {
+    return 'captura_en_revision'
+  }
+  if (pedidoVieneDeVecino(estado)) return 'pedido_de_vecino'
+  if (estado.segundoAbierto && (inactivo?.lineas.length ?? 0) > 0) {
+    return 'destino_ocupado'
+  }
+  return null
+}
+
 function contenidoDe(
   estado: EstadoDelPedido | typeof VACIO_CONTENIDO,
 ): typeof VACIO_CONTENIDO {
@@ -197,9 +261,7 @@ function contenidoDe(
   }
 }
 
-function hidratar(
-  guardado: PedidoPersistido,
-): typeof VACIO_CONTENIDO {
+function hidratar(guardado: PedidoPersistido): typeof VACIO_CONTENIDO {
   return {
     lineas: guardado.lineas,
     cliente: guardado.cliente,
@@ -443,8 +505,48 @@ export const usarPedido = create<AlmacenDelPedido>((set, get) => {
       persistir()
     },
 
+    impedimentoParaPartir() {
+      return impedimentoActual(get())
+    },
+
+    partirHaciaElOtroSlot(reparto) {
+      const estado = get()
+      const bloqueo = impedimentoActual(estado)
+      if (bloqueo !== null) return { ok: false, motivo: bloqueo }
+
+      const partido = partirPedido(estado.lineas, reparto)
+      if (!partido.ok) {
+        const motivo: MotivoDeNoPartir =
+          partido.error.tipo === 'mitad_vacia'
+            ? 'mitad_vacia'
+            : partido.error.tipo === 'cantidad_invalida'
+              ? 'cantidad_invalida'
+              : 'reparto_invalido'
+        return { ok: false, motivo }
+      }
+
+      const totalPropio = calcularTotal(partido.propias)
+      const totalAjeno = calcularTotal(partido.ajenas)
+      inactivo = {
+        ...VACIO_CONTENIDO,
+        lineas: partido.ajenas,
+        cliente: estado.cliente === null ? null : { ...estado.cliente },
+        tipoDocumento: 'nota_venta',
+      }
+      // El activo se queda con su tipo, su cotización y su modo. La clave
+      // muere porque el contenido ya no es la intención que reclamaba.
+      cambiarContenido({
+        lineas: partido.propias,
+        segundoAbierto: true,
+      })
+      return { ok: true, totalPropio, totalAjeno }
+    },
+
     async restaurar() {
-      const legado = await leer<PedidoPersistido>('pedido', CLAVES.pedidoEnCurso)
+      const legado = await leer<PedidoPersistido>(
+        'pedido',
+        CLAVES.pedidoEnCurso,
+      )
       const slot1 = (await leerPedidoEnSlot(1)) ?? legado
       const slot2 = await leerPedidoEnSlot(2)
       const meta = await leerMetaDeSlots()
