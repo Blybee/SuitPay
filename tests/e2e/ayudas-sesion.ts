@@ -138,8 +138,8 @@ export async function sembrarSesionDeVendedor(pagina: Page): Promise<void> {
       const usuario = {
         uid,
         email: correo,
-        emailVerified: false,
-        isAnonymous: false,
+        emailVerified: false, // pragma: allowlist secret
+        isAnonymous: false, // pragma: allowlist secret
         providerData: [],
         stsTokenManager: {
           refreshToken: refresco,
@@ -283,6 +283,48 @@ export async function entrarComoJefeE2E(pagina: Page): Promise<void> {
   await pagina.getByLabel('Contraseña').fill(JEFE_E2E.clave)
   await pagina.getByRole('button', { name: 'Entrar' }).click()
   await pagina.waitForURL(/\/fichaje/, { timeout: 20_000 })
+}
+
+export const CAJERO_E2E = {
+  uid: 'cajero-de-prueba',
+  correo: 'cajero@ejemplo.pe',
+  clave: 'prueba-1234',
+} as const
+
+/** Crea un cajero de Lampa en Auth y entra por /acceso. */
+export async function entrarComoCajeroE2E(pagina: Page): Promise<void> {
+  process.env['FIREBASE_AUTH_EMULATOR_HOST'] = AUTH_EMULADOR
+  const aplicacion = initializeApp(
+    { projectId: PROYECTO },
+    `e2e-cajero-${randomUUID()}`,
+  )
+  try {
+    const auth = getAuth(aplicacion)
+    try {
+      await auth.getUser(CAJERO_E2E.uid)
+    } catch {
+      await crearUsuarioSiFalta({
+        uid: CAJERO_E2E.uid,
+        email: CAJERO_E2E.correo,
+        password: CAJERO_E2E.clave,
+        crear: (datos) =>
+          auth.createUser({ ...datos, displayName: 'Cajero' }),
+      })
+    }
+    await auth.updateUser(CAJERO_E2E.uid, { displayName: 'Cajero' })
+    await auth.setCustomUserClaims(CAJERO_E2E.uid, {
+      rol: 'cajero',
+      activo: true,
+      sucursal: 'lampa',
+    })
+  } finally {
+    await deleteApp(aplicacion)
+  }
+  await pagina.goto('/acceso')
+  await pagina.getByLabel('Correo').fill(CAJERO_E2E.correo)
+  await pagina.getByLabel('Contraseña').fill(CAJERO_E2E.clave)
+  await pagina.getByRole('button', { name: 'Entrar' }).click()
+  await pagina.waitForURL(/\/scanner/, { timeout: 20_000 })
 }
 
 export async function entrarComoVendedorE2E(pagina: Page): Promise<void> {

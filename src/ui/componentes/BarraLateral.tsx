@@ -11,6 +11,7 @@ import {
   ScanLine,
   Settings,
   Store,
+  Wallet,
   X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -40,6 +41,7 @@ export interface ItemDeBarraLateral {
     | '/fichaje'
     | '/scanner'
     | '/scanner/monitor'
+    | '/scanner/pagos'
     | '/acceso'
   readonly etiqueta: string
   readonly icono: LucideIcon
@@ -70,6 +72,12 @@ const ITEMS_CAJERO: readonly ItemDeBarraLateral[] = [
     icono: Monitor,
     exacto: true,
   },
+  {
+    to: '/scanner/pagos',
+    etiqueta: 'Pagos',
+    icono: Wallet,
+    exacto: true,
+  },
 ]
 
 const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
@@ -79,6 +87,12 @@ const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
     to: '/scanner/monitor',
     etiqueta: 'Monitor',
     icono: Monitor,
+    exacto: true,
+  },
+  {
+    to: '/scanner/pagos',
+    etiqueta: 'Pagos',
+    icono: Wallet,
     exacto: true,
   },
 ]
@@ -102,6 +116,12 @@ const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
     to: '/scanner/monitor',
     etiqueta: 'Monitor',
     icono: Monitor,
+    exacto: true,
+  },
+  {
+    to: '/scanner/pagos',
+    etiqueta: 'Pagos',
+    icono: Wallet,
     exacto: true,
   },
 ]

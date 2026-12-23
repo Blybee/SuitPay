@@ -1,4 +1,5 @@
 import { Camera, Loader2 } from 'lucide-react'
+import type { MedioDeVenta } from '../../domain/conciliacion/medios.ts'
 import { formatearImporte } from '../../domain/totales/calculo.ts'
 import type { Centimos } from '../../domain/totales/calculo.ts'
 import { Boton } from './primitivas.tsx'
@@ -13,8 +14,8 @@ export type EstadoDeEmision = 'listo' | 'emitiendo' | 'emitido' | 'inhabilitado'
 
 export interface PropsDePieTotal {
   readonly total: Centimos
-  readonly medioPago: string
-  readonly onCambiarMedioPago: (medio: string) => void
+  readonly medioPago: MedioDeVenta
+  readonly onCambiarMedioPago: (medio: MedioDeVenta) => void
   readonly estado: EstadoDeEmision
   readonly motivoDeBloqueo: string | null
   readonly onEmitir: () => void
@@ -45,15 +46,15 @@ export function PieTotal({
   estado,
   motivoDeBloqueo,
   onEmitir,
-  modoCotizacion = false,
+  modoCotizacion = false, // pragma: allowlist secret
   onGuardarCotizacion,
-  guardandoCotizacion = false,
-  puedeGuardarCotizacion = false,
-  proveedorCaido = false,
-  sinRed = false,
+  guardandoCotizacion = false, // pragma: allowlist secret
+  puedeGuardarCotizacion = false, // pragma: allowlist secret
+  proveedorCaido = false, // pragma: allowlist secret
+  sinRed = false, // pragma: allowlist secret
   onCapturarLista,
-  capturandoLista = false,
-  puedeCapturarLista = false,
+  capturandoLista = false, // pragma: allowlist secret
+  puedeCapturarLista = false, // pragma: allowlist secret
 }: PropsDePieTotal) {
   const bloqueado = estado === 'inhabilitado' || motivoDeBloqueo !== null
   const enVuelo = estado === 'emitiendo'

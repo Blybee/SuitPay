@@ -30,6 +30,7 @@ import { Route as CotizacionesIndexRouteImport } from './routes/cotizaciones/ind
 import { Route as FicharSucursalRouteImport } from './routes/fichar.$sucursal'
 import { Route as ScannerIndexRouteImport } from './routes/scanner/index'
 import { Route as ScannerMonitorRouteImport } from './routes/scanner/monitor'
+import { Route as ScannerPagosRouteImport } from './routes/scanner/pagos'
 import { Route as ApiYapeIngestRouteImport } from './routes/api/yape/ingest'
 
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +143,11 @@ const ScannerMonitorRoute = ScannerMonitorRouteImport.update({
   path: '/scanner/monitor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScannerPagosRoute = ScannerPagosRouteImport.update({
+  id: '/scanner/pagos',
+  path: '/scanner/pagos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYapeIngestRoute = ApiYapeIngestRouteImport.update({
   id: '/api/yape/ingest',
   path: '/api/yape/ingest',
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/pagos': typeof ScannerPagosRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/pagos': typeof ScannerPagosRoute
   '/administracion': typeof AdministracionIndexRoute
   '/comprobantes': typeof ComprobantesIndexRoute
   '/cotizaciones': typeof CotizacionesIndexRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/pagos': typeof ScannerPagosRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/pagos'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
@@ -263,6 +273,7 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/pagos'
     | '/administracion'
     | '/comprobantes'
     | '/cotizaciones'
@@ -287,6 +298,7 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/pagos'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
@@ -303,6 +315,7 @@ export interface RootRouteChildren {
   FicharRoute: typeof FicharRouteWithChildren
   ComprobantesComprobanteIdRoute: typeof ComprobantesComprobanteIdRoute
   ScannerMonitorRoute: typeof ScannerMonitorRoute
+  ScannerPagosRoute: typeof ScannerPagosRoute
   ComprobantesIndexRoute: typeof ComprobantesIndexRoute
   CotizacionesIndexRoute: typeof CotizacionesIndexRoute
   ScannerIndexRoute: typeof ScannerIndexRoute
@@ -458,6 +471,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScannerMonitorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/scanner/pagos': {
+      id: '/scanner/pagos'
+      path: '/scanner/pagos'
+      fullPath: '/scanner/pagos'
+      preLoaderRoute: typeof ScannerPagosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/yape/ingest': {
       id: '/api/yape/ingest'
       path: '/api/yape/ingest'
@@ -515,6 +535,7 @@ const rootRouteChildren: RootRouteChildren = {
   FicharRoute: FicharRouteWithChildren,
   ComprobantesComprobanteIdRoute: ComprobantesComprobanteIdRoute,
   ScannerMonitorRoute: ScannerMonitorRoute,
+  ScannerPagosRoute: ScannerPagosRoute,
   ComprobantesIndexRoute: ComprobantesIndexRoute,
   CotizacionesIndexRoute: CotizacionesIndexRoute,
   ScannerIndexRoute: ScannerIndexRoute,

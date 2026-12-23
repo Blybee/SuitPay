@@ -97,11 +97,20 @@ export const esquemaDeCondicionDePago = z.discriminatedUnion('tipo', [
 
 export const esquemaDeMedioDePago = z.object({
   /**
-   * Referencial y sin conciliación: en la práctica es efectivo casi siempre y el
-   * negocio no exige registrar el medio real. Guardarlo como dato duro daría una
-   * falsa sensación de exactitud sobre algo que nadie comprueba.
+   * El mostrador registra la billetera o el banco elegido: yape, plin,
+   * transferencia, tarjeta o efectivo. `billetera` y `otro` quedan para
+   * comprobantes viejos. Convertir yape o plin a otra categoría rompería
+   * el cruce con los cobros recibidos.
    */
-  medio: z.enum(['efectivo', 'tarjeta', 'transferencia', 'billetera', 'otro']),
+  medio: z.enum([
+    'efectivo',
+    'yape',
+    'plin',
+    'tarjeta',
+    'transferencia',
+    'billetera',
+    'otro',
+  ]),
   montoRecibido: importeEnCentimos.nonnegative().optional(),
 })
 

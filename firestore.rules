@@ -431,6 +431,22 @@ service cloud.firestore {
       allow create, update, delete: if false; // pragma: allowlist secret
     }
 
+    // Vínculos de conciliación interna. El cliente no escribe: proponer,
+    // confirmar, rechazar y reasignar pasan por el servidor. El cajero solo
+    // lee los de su sucursal (claim o ficha). Admin y jefe leen todos.
+    function sucursalDelCajero() {
+      return request.auth.token.sucursal is string
+        ? request.auth.token.sucursal
+        : get(/databases/$(database)/documents/usuarios/$(uid())).data.sucursal;
+    }
+
+    match /vinculos_cobro/{vinculoId} {
+      allow read: if esAdministrador()
+                  || esJefe()
+                  || (esCajero() && resource.data.sucursal == sucursalDelCajero());
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
     match /yape_pending/{pendingId} {
       allow read: if personalDeCaja();
       allow create, update, delete: if false; // pragma: allowlist secret

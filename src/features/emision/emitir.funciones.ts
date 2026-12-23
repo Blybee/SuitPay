@@ -96,7 +96,18 @@ const esquemaDeEmision = z.object({
     fechaVencimiento: z.string().optional(),
   }),
   medioPago: z
-    .object({ medio: z.string().min(1), montoRecibido: z.number().int() })
+    .object({
+      medio: z.enum([
+        'efectivo',
+        'yape',
+        'plin',
+        'tarjeta',
+        'transferencia',
+        'billetera',
+        'otro',
+      ]),
+      montoRecibido: z.number().int(),
+    })
     .nullable(),
   cotizacionId: z.string().nullable(),
   capturaId: z.string().nullable(),

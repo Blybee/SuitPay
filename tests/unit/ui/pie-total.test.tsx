@@ -5,7 +5,7 @@ import { PieTotal } from '../../../src/ui/componentes/PieTotal.tsx'
 
 const propsBase = {
   total: 1_250,
-  medioPago: 'efectivo',
+  medioPago: 'efectivo' as const,
   onCambiarMedioPago: () => undefined,
   estado: 'listo' as const,
   motivoDeBloqueo: null,
@@ -36,7 +36,7 @@ describe('PieTotal', () => {
       <PieTotal
         {...propsBase}
         onCapturarLista={onCapturarLista}
-        puedeCapturarLista={false}
+        puedeCapturarLista={false} // pragma: allowlist secret
       />,
     )
 

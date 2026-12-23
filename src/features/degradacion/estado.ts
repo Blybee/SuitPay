@@ -147,6 +147,22 @@ export function degradacionPrincipal(
   return ordenadas[0] ?? null
 }
 
+/**
+ * En Pagos recibidos el aviso de red vive en la tarjeta de la página,
+ * junto a Reintentar. La banda global no se repite ahí.
+ */
+export function degradacionParaRuta(
+  degradacion: Degradacion | null,
+  pathname: string,
+): Degradacion | null {
+  if (degradacion === null) return null
+  if (degradacion.causa !== 'red' || pathname !== '/scanner/pagos') {
+    return degradacion
+  }
+  // La tarjeta de la página ya muestra el aviso y Reintentar.
+  return null
+}
+
 export function estaDegradado(estado: AlmacenDeDegradacion): boolean {
   return estado.activas.length > 0
 }

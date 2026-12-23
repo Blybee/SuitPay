@@ -2,6 +2,7 @@ import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { ProductoBuscable } from '../domain/busqueda/productos.ts'
+import type { MedioDeVenta } from '../domain/conciliacion/medios.ts'
 import { pedidoTienePrecioBajoPiso } from '../domain/totales/calculo.ts'
 import { usarCatalogo, umbralVigente } from '../features/catalogo/almacen.ts'
 import { PanelDictado } from '../features/captura/audio.tsx'
@@ -160,7 +161,7 @@ function Mostrador() {
   const navigate = useNavigate()
   const entradaRef = useRef<MangoDeCinta>(null)
   const [pestana, setPestana] = useState<PestanaMostrador>('pedido')
-  const [medioPago, setMedioPago] = useState('efectivo')
+  const [medioPago, setMedioPago] = useState<MedioDeVenta>('efectivo')
   const [seriesCabecera, setSeriesCabecera] = useState<SeriesEnCabecera>({
     boleta: null,
     factura: null,
