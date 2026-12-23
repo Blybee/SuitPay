@@ -15,6 +15,7 @@ import { paymentCol, pendingCol } from './yape-repo.ts'
 import { openYapePending } from './yape-pendientes.ts'
 import { leerTextoConVision } from './vision.ts'
 import { analizarImagenDePago } from './gemini.ts'
+import { horaPagoORecepcion } from '../../domain/whatsapp/presentacion.ts'
 
 const RAW_TEXT_MAX = 20_000
 const RUTA_SALO = /^scanner-salo\/([^/]+)\/([^/]+)$/
@@ -220,6 +221,7 @@ export async function registrarPagoGeminiDesdeBytes(
   mimeType: string,
   imageUrl: string,
   source: string,
+  timestampUnix = 0,
 ): Promise<'created' | 'already-exists' | 'unrecognized'> {
   if (!RUTA_WHATSAPP.test(filePath)) {
     fallar('peticion_invalida', { campo: 'filePath' })
@@ -240,7 +242,7 @@ export async function registrarPagoGeminiDesdeBytes(
         amount: 18.5,
         paymentMethod: 'plin',
         transactionCode: 'WA-SIM',
-        paymentTime: '',
+        paymentTime: horaPagoORecepcion('', timestampUnix),
         destinatario: '',
         destinatarioIdentificado: false, // pragma: allowlist secret
         manualVerified: false, // pragma: allowlist secret
@@ -271,7 +273,7 @@ export async function registrarPagoGeminiDesdeBytes(
       amount: parsed.amount,
       paymentMethod: parsed.paymentMethod,
       transactionCode: parsed.transactionCode,
-      paymentTime: parsed.paymentTime,
+      paymentTime: horaPagoORecepcion(parsed.paymentTime, timestampUnix),
       destinatario: parsed.destinatario,
       destinatarioIdentificado: parsed.destinatarioIdentificado,
       manualVerified: false, // pragma: allowlist secret
@@ -295,6 +297,7 @@ export async function procesarImagenVisionDesdeTexto(
   texto: string,
   imageUrl: string,
   source: string,
+  timestampUnix = 0,
 ): Promise<'created' | 'already-exists' | 'unrecognized'> {
   if (!RUTA_WHATSAPP.test(filePath)) {
     fallar('peticion_invalida', { campo: 'filePath' })
@@ -315,6 +318,7 @@ export async function procesarImagenVisionDesdeTexto(
     mode: 'ocr',
     data: {
       ...documento,
+      paymentTime: horaPagoORecepcion(documento.paymentTime, timestampUnix),
       source,
       createdAt: FieldValue.serverTimestamp(),
     },

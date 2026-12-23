@@ -49,7 +49,7 @@ function verificarSuscripcion(request: Request): Response {
 
 async function recibirAviso(request: Request): Promise<Response> {
   if (!webhookWhatsAppEncendido()) {
-    return Response.json({ ok: true, apagado: true }, { status: 200 })
+    return Response.json({ ok: true, apagado: true }, { status: 503 })
   }
   const cuerpoCrudo = await request.text()
   const firma = request.headers.get('x-hub-signature-256')

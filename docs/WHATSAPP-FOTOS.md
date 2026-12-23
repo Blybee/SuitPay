@@ -30,7 +30,8 @@ Endpoint: `GET/POST /api/whatsapp/webhook`.
 | `WHATSAPP_ACCESS_TOKEN`  | Descarga de medios        |
 | `WHATSAPP_GRAPH_VERSION` | Opcional, omisión `v22.0` |
 
-Sin los tres primeros el webhook responde apagado y no procesa. No van en
+Sin los tres primeros el webhook responde apagado (GET y POST en 503) y no
+procesa. Un 200 haría que Meta diera el aviso por entregado. No van en
 `.cursor/environment.json`.
 
 ## Números y sucursal
@@ -50,12 +51,13 @@ Blaze. Si el bucket falla, los bytes van a `whatsapp_medios` en Firestore
 ## Cargador interno
 
 `cargarFotoInternaWhatsAppFn` usa el mismo `recibirFotoWhatsApp` que el
-webhook. Solo administrador o jefe, y solo con emulador, `NODE_ENV` distinto
-de production, o `WHATSAPP_CARGADOR_INTERNO=true`.
+webhook. Solo administrador o jefe, y solo con emulador o `NODE_ENV` distinto
+de production. En producción no se muestra.
 
 ## Lote
 
 Solo fotos `es_pago` no procesadas. El servidor relee sucursal y estado.
 Reutiliza Gemini (`analizarImagenDePago`) o Vision. El cobro queda en
-`daily_payments` con `source: whatsapp`. Un segundo proceso no suma otro
+`daily_payments` con `source: whatsapp`. La hora del cobro es la leída de la
+foto; si no se lee, la de recepción en Lima. Un segundo proceso no suma otro
 cobro (`dailyPaymentIdForImage`).

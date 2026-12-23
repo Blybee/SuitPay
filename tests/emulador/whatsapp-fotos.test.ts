@@ -16,6 +16,7 @@ import {
 import { procesarLoteWhatsApp } from '../../src/server/whatsapp/lote.ts'
 import type { FotoEntranteWhatsApp } from '../../src/domain/whatsapp/payload.ts'
 import type { Identidad } from '../../src/server/auth/verificar.ts'
+import { limaTimeHm } from '../../src/domain/escaner/fecha-lima.ts'
 
 const EMULADOR = { host: '127.0.0.1', puerto: 8080 }
 
@@ -264,6 +265,10 @@ describeConEmulador('fotos de WhatsApp en el emulador', () => {
     expect(cobros.size).toBe(1)
     expect(cobros.docs[0]?.get('source')).toBe('whatsapp')
     expect(cobros.docs[0]?.get('sucursal')).toBe('lampa')
+    expect(cobros.docs[0]?.get('paymentTime')).toBe(
+      limaTimeHm(1_700_000_000 * 1000),
+    )
+    expect(cobros.docs[0]?.get('paymentTime')).not.toBe('')
   })
 })
 

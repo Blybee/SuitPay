@@ -311,6 +311,14 @@
   pointer-events: auto;
 }
 
+/* En el tablero de WhatsApp a teléfono, el aviso baja debajo del título. */
+@media (max-width: 639px) {
+  html[data-tablero-whatsapp] .suitpay-toast-layer,
+  html[data-tablero-whatsapp] .suitpay-toast-layer section {
+    top: 8rem;
+  }
+}
+
 /*
  * Menú móvil de la barra lateral (Popover API). Resetea el UA popover
  * (centrado/auto-size) y lo ancla bajo la barra superior.

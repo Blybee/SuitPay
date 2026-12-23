@@ -46,7 +46,7 @@ export function verificacionWhatsAppEncendida(
 }
 
 export function cargadorInternoWhatsAppPermitido(): boolean {
+  if (process.env.NODE_ENV === 'production') return false // pragma: allowlist secret
   if (process.env.FIRESTORE_EMULATOR_HOST) return true
-  if (process.env.NODE_ENV !== 'production') return true
-  return process.env.WHATSAPP_CARGADOR_INTERNO === 'true'
+  return process.env.NODE_ENV !== 'production'
 }

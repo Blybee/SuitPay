@@ -6,6 +6,10 @@ import { VisorDeComprobante } from '../escaner/visor-comprobante.tsx'
 import { leerSucursalDeCajaFn } from '../escaner/escaner.funciones.ts'
 import type { EstadoDeFotoWhatsApp } from '../../domain/whatsapp/estados.ts'
 import {
+  lineaResultadoLote,
+  tituloClienteFoto,
+} from '../../domain/whatsapp/presentacion.ts'
+import {
   cargadorWhatsAppDisponibleFn,
   cargarFotoInternaWhatsAppFn,
   leerImagenFotoWhatsAppFn,
@@ -29,10 +33,13 @@ interface ResultadoLoteVista {
   readonly fotoId: string
   readonly resultado: string
   readonly motivo: string
+  readonly nombrePerfil: string
+  readonly telefono: string
+  readonly timestampUnix: number
 }
 
 const JPEG_MINIMO =
-  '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'
+  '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'
 
 function horaLima(unix: number): string {
   if (!unix) return '—'
@@ -45,6 +52,16 @@ function horaLima(unix: number): string {
   }).format(new Date(unix * 1000))
 }
 
+function horaCortaLima(unix: number): string {
+  if (!unix) return '—'
+  return new Intl.DateTimeFormat('es-PE', {
+    timeZone: 'America/Lima',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(unix * 1000))
+}
+
 function etiquetaEstado(estado: EstadoDeFotoWhatsApp): string {
   if (estado === 'es_pago') return 'Es pago'
   if (estado === 'no_es_pago') return 'No es pago'
@@ -53,7 +70,7 @@ function etiquetaEstado(estado: EstadoDeFotoWhatsApp): string {
 
 function claveCliente(foto: FotoVista): string {
   const tel = foto.telefono || 'sin-telefono'
-  const nom = foto.nombrePerfil || 'Sin nombre'
+  const nom = tituloClienteFoto(foto.nombrePerfil)
   return `${tel}·${nom}`
 }
 
@@ -87,6 +104,10 @@ function leerFotos(resultado: unknown): FotoVista[] {
   return fotos
 }
 
+function etiquetaProcesar(n: number): string {
+  return `Procesar ${n} pagos`
+}
+
 export function TableroWhatsApp() {
   const rol = usarSesion((s) => s.rol)
   const avisar = usarNotificaciones((s) => s.mostrar)
@@ -103,22 +124,52 @@ export function TableroWhatsApp() {
   const [lote, setLote] = useState<ResultadoLoteVista[] | null>(null)
   const [ocupado, setOcupado] = useState(false) // pragma: allowlist secret
   const [cargador, setCargador] = useState(false) // pragma: allowlist secret
+  const [carga, setCarga] = useState<'cargando' | 'listo' | 'error'>('cargando')
   const puedeMarcar = rol === 'cajero' || rol === 'administrador'
   const veFiltro = rol === 'administrador' || rol === 'jefe'
+  const nSeleccion = seleccion.size
+  const procesarDeshabilitado =
+    ocupado || nSeleccion === 0 || carga !== 'listo' || fotos.length === 0
 
-  const recargar = useCallback(async () => {
-    const respuesta = await listarFotosWhatsAppFn({
-      data: {
-        sucursal: filtro === 'lampa' || filtro === 'paruro' ? filtro : 'todas',
-        sinTienda: filtro === 'sin',
-      },
-    })
-    if (!respuesta.ok) {
-      avisar({ tono: 'error', mensaje: 'No se pudieron leer las fotos.' })
-      return
+  const recargar = useCallback(
+    async (opciones?: { silencioso?: boolean }) => {
+      if (!opciones?.silencioso) setCarga('cargando')
+      try {
+        const respuesta = await listarFotosWhatsAppFn({
+          data: {
+            sucursal:
+              filtro === 'lampa' || filtro === 'paruro' ? filtro : 'todas',
+            sinTienda: filtro === 'sin',
+          },
+        })
+        if (!respuesta.ok) {
+          setCarga('error')
+          return
+        }
+        const siguientes = leerFotos(respuesta.resultado)
+        setFotos(siguientes)
+        setSeleccion((prev) => {
+          const vigentes = new Set(
+            siguientes
+              .filter((foto) => foto.estado === 'es_pago' && !foto.procesada)
+              .map((foto) => foto.id),
+          )
+          return new Set([...prev].filter((id) => vigentes.has(id)))
+        })
+        setCarga('listo')
+      } catch {
+        setCarga('error')
+      }
+    },
+    [filtro],
+  )
+
+  useEffect(() => {
+    document.documentElement.dataset.tableroWhatsapp = '1'
+    return () => {
+      delete document.documentElement.dataset.tableroWhatsapp
     }
-    setFotos(leerFotos(respuesta.resultado))
-  }, [avisar, filtro])
+  }, [])
 
   useEffect(() => {
     void leerSucursalDeCajaFn().then((respuesta) => {
@@ -198,15 +249,13 @@ export function TableroWhatsApp() {
       avisar({ tono: 'error', mensaje: 'No se pudo marcar la foto.' })
       return
     }
-    await recargar()
+    await recargar({ silencioso: true })
   }
 
   async function procesar() {
     const ids = [...seleccion]
-    if (ids.length === 0) {
-      avisar({ tono: 'info', mensaje: 'Selecciona fotos marcadas como pago.' })
-      return
-    }
+    if (ids.length === 0) return
+    const porId = new Map(fotos.map((foto) => [foto.id, foto]))
     setOcupado(true)
     try {
       const respuesta = await procesarLoteWhatsAppFn({
@@ -221,15 +270,21 @@ export function TableroWhatsApp() {
         if (item === null || typeof item !== 'object') continue
         const r = item as Record<string, unknown>
         if (typeof r.fotoId !== 'string') continue
+        const foto = porId.get(r.fotoId)
         items.push({
           fotoId: r.fotoId,
           resultado: typeof r.resultado === 'string' ? r.resultado : 'error',
           motivo: typeof r.motivo === 'string' ? r.motivo : '',
+          nombrePerfil: foto?.nombrePerfil ?? '',
+          telefono: foto?.telefono ?? '',
+          timestampUnix: foto?.timestampUnix ?? 0,
         })
       }
       setLote(items)
       setSeleccion(new Set())
-      await recargar()
+      await recargar({ silencioso: true })
+    } catch {
+      avisar({ tono: 'error', mensaje: 'El lote no se pudo procesar.' })
     } finally {
       setOcupado(false) // pragma: allowlist secret
     }
@@ -245,6 +300,12 @@ export function TableroWhatsApp() {
         telefono: '51900000001',
       },
       {
+        mensajeId: `wamid.demo-lampa-b-${ahora}`,
+        phoneNumberId: 'demo-phone-lampa',
+        nombrePerfil: 'Cliente Lampa 2',
+        telefono: '51900000004',
+      },
+      {
         mensajeId: `wamid.demo-paruro-${ahora}`,
         phoneNumberId: 'demo-phone-paruro',
         nombrePerfil: 'Cliente Paruro',
@@ -253,7 +314,7 @@ export function TableroWhatsApp() {
       {
         mensajeId: `wamid.demo-sin-${ahora}`,
         phoneNumberId: 'demo-phone-desconocido',
-        nombrePerfil: 'Sin tienda',
+        nombrePerfil: '',
         telefono: '51900000003',
       },
     ]
@@ -266,63 +327,63 @@ export function TableroWhatsApp() {
         },
       })
     }
-    await recargar()
+    await recargar({ silencioso: true })
   }
 
+  const botonProcesar = puedeMarcar ? (
+    <Boton
+      tamano="compacto"
+      variante="principal"
+      disabled={procesarDeshabilitado}
+      aria-busy={ocupado}
+      onClick={() => void procesar()}
+    >
+      {etiquetaProcesar(nSeleccion)}
+    </Boton>
+  ) : null
+
+  const vacioCajero = rol === 'cajero' || filtro === 'todas'
+  const textoVacio = vacioCajero
+    ? 'Todavía no llegaron fotos de WhatsApp'
+    : 'No hay fotos para este filtro.'
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 overflow-x-hidden px-3 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-cabecera font-bold text-tinta">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 overflow-x-hidden px-4 py-4 pb-24 md:pb-4">
+      <div className="flex items-center gap-3">
+        <h1 className="mr-auto min-w-0 text-cabecera font-bold text-tinta">
           Fotos de WhatsApp
         </h1>
         {sucursalPropia && rol === 'cajero' ? (
-          <p className="text-sm text-desvaida">
+          <p className="hidden text-sm text-desvaida sm:block">
             {sucursalPropia === 'lampa' ? 'Lampa' : 'Paruro'}
           </p>
         ) : null}
+        <div className="hidden md:block">{botonProcesar}</div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {veFiltro ? (
-          <>
-            {(
-              [
-                ['todas', 'Todas'],
-                ['lampa', 'Lampa'],
-                ['paruro', 'Paruro'],
-                ['sin', 'Sin tienda'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFiltro(id)}
-                className={`rounded-full px-3 py-1.5 text-sm font-bold transition-colors duration-rapida ease-salida ${
-                  filtro === id ? 'bg-tinta text-papel' : 'bg-papel text-tinta'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </>
-        ) : null}
-        {puedeMarcar ? (
-          <Boton
-            tamano="compacto"
-            variante="principal"
-            disabled={ocupado}
-            aria-busy={ocupado}
-            onClick={() => void procesar()}
-          >
-            Procesar
-          </Boton>
-        ) : null}
-        {cargador ? (
-          <Boton tamano="compacto" onClick={() => void cargarDemo()}>
-            Cargar fotos de prueba
-          </Boton>
-        ) : null}
-      </div>
+      {veFiltro ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ['todas', 'Todas'],
+              ['lampa', 'Lampa'],
+              ['paruro', 'Paruro'],
+              ['sin', 'Sin tienda'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setFiltro(id)}
+              className={`rounded-full px-3 py-1.5 text-sm font-bold transition-colors duration-rapida ease-salida ${
+                filtro === id ? 'bg-tinta text-papel' : 'bg-papel text-tinta'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {lote ? (
         <div
@@ -333,41 +394,68 @@ export function TableroWhatsApp() {
           <ul className="mt-2 space-y-1 text-sm">
             {lote.map((item) => (
               <li key={item.fotoId}>
-                {item.fotoId}:{' '}
-                {item.resultado === 'registrada'
-                  ? 'registrada'
-                  : item.resultado === 'en_duda'
-                    ? 'en duda'
-                    : item.resultado === 'omitida'
-                      ? `omitida (${item.motivo})`
-                      : `error (${item.motivo})`}
+                {lineaResultadoLote({
+                  nombrePerfil: item.nombrePerfil,
+                  telefono: item.telefono,
+                  hora: horaCortaLima(item.timestampUnix),
+                  resultado: item.resultado,
+                  motivo: item.motivo,
+                })}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
 
-      {columnas.length === 0 ? (
-        <p className="rounded-2xl bg-papel p-6 text-center text-desvaida">
-          No hay fotos para este filtro.
+      {carga === 'cargando' ? (
+        <p
+          className="rounded-2xl bg-papel p-6 text-center text-desvaida"
+          role="status"
+          aria-busy="true"
+        >
+          Cargando fotos…
         </p>
-      ) : (
-        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
+      ) : null}
+
+      {carga === 'error' ? (
+        <div
+          className="flex flex-col items-center gap-3 rounded-2xl bg-papel p-6 text-center"
+          role="alert"
+        >
+          <p className="text-tinta">No se pudieron leer las fotos.</p>
+          <Boton tamano="compacto" onClick={() => void recargar()}>
+            Reintentar
+          </Boton>
+        </div>
+      ) : null}
+
+      {carga === 'listo' && columnas.length === 0 ? (
+        <p className="rounded-2xl bg-papel p-6 text-center text-desvaida">
+          {textoVacio}
+        </p>
+      ) : null}
+
+      {carga === 'listo' && columnas.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {columnas.map(([clave, lista]) => {
             const cabeza = lista[0]
+            const titulo = tituloClienteFoto(cabeza?.nombrePerfil ?? '')
+            const telefono = cabeza?.telefono || 'Sin teléfono'
+            const tienda = cabeza?.sucursal
+              ? cabeza.sucursal === 'lampa'
+                ? 'Lampa'
+                : 'Paruro'
+              : 'Sin tienda'
             return (
               <section
                 key={clave}
-                className="w-full min-w-0 rounded-2xl bg-papel p-3 shadow-sm md:w-[18rem]"
+                className="min-w-0 rounded-2xl bg-papel p-3 shadow-sm"
               >
                 <h2 className="truncate text-sm font-bold text-tinta">
-                  {cabeza?.nombrePerfil || 'Sin nombre'}
+                  {titulo}
                 </h2>
                 <p className="truncate text-xs text-desvaida">
-                  {cabeza?.telefono || 'Sin teléfono'}
-                  {cabeza?.sucursal
-                    ? ` · ${cabeza.sucursal === 'lampa' ? 'Lampa' : 'Paruro'}`
-                    : ' · Sin tienda'}
+                  {telefono} · {tienda}
                 </p>
                 <div className="mt-2 flex flex-col gap-2">
                   {lista.map((foto) => {
@@ -393,10 +481,10 @@ export function TableroWhatsApp() {
                             <img
                               src={miniaturas[foto.id]}
                               alt="Foto recibida"
-                              className="h-28 w-full object-cover"
+                              className="mx-auto max-h-72 w-full object-contain"
                             />
                           ) : (
-                            <span className="flex h-28 items-center justify-center text-xs text-desvaida">
+                            <span className="flex h-40 items-center justify-center text-xs text-desvaida">
                               {foto.mimeType === 'application/pdf'
                                 ? 'PDF'
                                 : 'Foto'}
@@ -408,26 +496,37 @@ export function TableroWhatsApp() {
                           {etiquetaEstado(foto.estado)}
                           {foto.procesada ? ' · procesada' : ''}
                         </p>
-                        {puedeMarcar ? (
-                          <div className="mt-1 flex flex-wrap gap-1">
+                        {puedeMarcar && !foto.procesada ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
                             <button
                               type="button"
-                              className="rounded-full bg-mesa px-2 py-1 text-xs font-bold"
+                              aria-pressed={foto.estado === 'es_pago'}
+                              className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold transition-colors duration-rapida ease-salida ${
+                                foto.estado === 'es_pago'
+                                  ? 'bg-tinta text-papel'
+                                  : 'bg-mesa text-tinta'
+                              }`}
                               onClick={() => void marcar(foto.id, 'es_pago')}
                             >
                               Es pago
                             </button>
                             <button
                               type="button"
-                              className="rounded-full bg-mesa px-2 py-1 text-xs font-bold"
+                              aria-pressed={foto.estado === 'no_es_pago'}
+                              className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold transition-colors duration-rapida ease-salida ${
+                                foto.estado === 'no_es_pago'
+                                  ? 'bg-tinta text-papel'
+                                  : 'bg-mesa text-tinta'
+                              }`}
                               onClick={() => void marcar(foto.id, 'no_es_pago')}
                             >
                               No es pago
                             </button>
                             {puedeElegir ? (
-                              <label className="ml-auto flex items-center gap-1 text-xs">
+                              <label className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-tinta">
                                 <input
                                   type="checkbox"
+                                  className="size-4 accent-tinta"
                                   checked={marcada}
                                   onChange={() => {
                                     setSeleccion((prev) => {
@@ -439,7 +538,7 @@ export function TableroWhatsApp() {
                                     })
                                   }}
                                 />
-                                Lote
+                                Incluir
                               </label>
                             ) : null}
                           </div>
@@ -452,7 +551,31 @@ export function TableroWhatsApp() {
             )
           })}
         </div>
-      )}
+      ) : null}
+
+      {cargador ? (
+        <aside className="mt-4 rounded-2xl border border-dashed border-borde bg-papel p-3">
+          <p className="text-xs text-desvaida">
+            Herramienta de prueba. Solo aparece en emulador o desarrollo, no en
+            producción.
+          </p>
+          <Boton
+            className="mt-2"
+            tamano="compacto"
+            onClick={() => void cargarDemo()}
+          >
+            Cargar fotos de prueba
+          </Boton>
+        </aside>
+      ) : null}
+
+      {puedeMarcar ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-borde bg-mesa/95 px-4 py-3 md:hidden">
+          <div className="mx-auto flex max-w-6xl justify-end">
+            {botonProcesar}
+          </div>
+        </div>
+      ) : null}
 
       {visor ? (
         <VisorDeComprobante url={visor} onCerrar={() => setVisor(null)} />

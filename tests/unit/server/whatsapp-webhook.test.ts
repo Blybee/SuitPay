@@ -39,8 +39,21 @@ describe('webhook /api/whatsapp/webhook', () => {
         body: '{"object":"whatsapp_business_account"}',
       }),
     )
-    expect(post.status).toBe(200)
+    expect(post.status).toBe(503)
+    expect(post.status).not.toBe(200)
     expect(await post.json()).toEqual({ ok: true, apagado: true })
+  })
+
+  it('si el POST apagado volviera a 200, Meta daría el aviso por entregado', async () => {
+    quitarSecretos()
+    const post = await responderWebhookWhatsApp(
+      new Request('http://local/api/whatsapp/webhook', {
+        method: 'POST',
+        body: '{"object":"whatsapp_business_account"}',
+      }),
+    )
+    expect(post.status).toBe(503)
+    expect(post.status).not.toBe(200)
   })
 
   it('la verificación GET devuelve hub.challenge solo si el token coincide', async () => {

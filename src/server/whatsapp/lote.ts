@@ -105,6 +105,10 @@ export async function procesarLoteWhatsApp(
       continue
     }
 
+    const timestampUnix =
+      typeof snap.get('timestampUnix') === 'number'
+        ? snap.get('timestampUnix')
+        : 0
     const mimeType =
       typeof snap.get('mimeType') === 'string'
         ? snap.get('mimeType')
@@ -141,6 +145,7 @@ export async function procesarLoteWhatsApp(
             : medio.mimeType,
           imageUrl,
           'whatsapp',
+          timestampUnix,
         )
       } else {
         if (!imageUrl.startsWith('gs://')) {
@@ -151,6 +156,7 @@ export async function procesarLoteWhatsApp(
             medio.mimeType,
             imageUrl,
             'whatsapp',
+            timestampUnix,
           )
         } else {
           const texto = await leerTextoConVision(imageUrl)
@@ -168,6 +174,7 @@ export async function procesarLoteWhatsApp(
             texto,
             imageUrl,
             'whatsapp',
+            timestampUnix,
           )
         }
       }
