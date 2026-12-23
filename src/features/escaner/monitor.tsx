@@ -2,7 +2,9 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { usarSesion } from '../sesion/almacen.ts'
 import { usarNotificaciones } from '../notificaciones/almacen.ts'
+import { etiquetaDeOrigen } from '../../domain/escaner/etiquetas-cobro.ts'
 import { Boton, Campo, Etiqueta } from '../../ui/componentes/primitivas.tsx'
+import { CampoFecha } from '../../ui/componentes/CampoFecha.tsx'
 import { Selector } from '../../ui/componentes/Selector.tsx'
 import { sucursalDeConsultaDelMonitor } from '../../domain/escaner/roles.ts'
 import { fechaLimaHoy, escucharCobros } from './escuchar-cobros.ts'
@@ -78,11 +80,10 @@ export function PantallaMonitorEscaner() {
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <Etiqueta htmlFor="fecha-monitor">Fecha</Etiqueta>
-          <Campo
+          <CampoFecha
             id="fecha-monitor"
-            type="date"
             value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
+            onChange={setFecha}
           />
         </div>
         {rol === 'cajero' ? null : (
@@ -131,7 +132,7 @@ export function PantallaMonitorEscaner() {
                 <td className="px-3 py-2">{cobro.paymentMethod}</td>
                 <td className="px-3 py-2 font-mono">{cobro.transactionCode || '—'}</td>
                 <td className="px-3 py-2 font-bold">S/ {cobro.amount.toFixed(2)}</td>
-                <td className="px-3 py-2">{cobro.source ?? '—'}</td>
+                <td className="px-3 py-2">{etiquetaDeOrigen(cobro.source)}</td>
                 <td className="px-3 py-2">
                   {rol !== 'jefe' ? (
                     <Boton

@@ -147,6 +147,25 @@ export function degradacionPrincipal(
   return ordenadas[0] ?? null
 }
 
+/**
+ * En Pagos recibidos el cajero no emite ni guarda cotizaciones.
+ * La banda de red de esa ruta habla de leer cobros, no del mostrador.
+ */
+export function degradacionParaRuta(
+  degradacion: Degradacion | null,
+  pathname: string,
+): Degradacion | null {
+  if (degradacion === null) return null
+  if (degradacion.causa !== 'red' || pathname !== '/scanner/pagos') {
+    return degradacion
+  }
+  return {
+    ...degradacion,
+    capacidadPerdida: 'Sin conexión: no se pueden leer los pagos recibidos.',
+    loQueSiFunciona: 'Cuando vuelva la red, pulsa Reintentar.',
+  }
+}
+
 export function estaDegradado(estado: AlmacenDeDegradacion): boolean {
   return estado.activas.length > 0
 }

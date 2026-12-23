@@ -89,6 +89,12 @@ const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
     icono: Monitor,
     exacto: true,
   },
+  {
+    to: '/scanner/pagos',
+    etiqueta: 'Pagos',
+    icono: Wallet,
+    exacto: true,
+  },
 ]
 
 const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
@@ -110,6 +116,12 @@ const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
     to: '/scanner/monitor',
     etiqueta: 'Monitor',
     icono: Monitor,
+    exacto: true,
+  },
+  {
+    to: '/scanner/pagos',
+    etiqueta: 'Pagos',
+    icono: Wallet,
     exacto: true,
   },
 ]

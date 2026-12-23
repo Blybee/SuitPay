@@ -2,9 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { deleteApp, initializeApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { comienzoDelDiaEnLima } from '../../src/domain/anulacion/ventana.ts'
 import { limaDateString } from '../../src/domain/escaner/fecha-lima.ts'
-import { CAJERO_E2E, entrarComoCajeroE2E } from './ayudas-sesion.ts'
+import {
+  CAJERO_E2E,
+  JEFE_E2E,
+  entrarComoCajeroE2E,
+  entrarComoJefeE2E,
+} from './ayudas-sesion.ts'
+
+function cobroVisible(page: Page, codigo: string) {
+  return page.locator(`[data-pago="${codigo}"]`).locator('visible=true')
+}
 
 async function sembrarPagosDeCaja(): Promise<{
   readonly codigoYape: string
@@ -109,22 +119,25 @@ test('el cajero ve un pago, confirma la propuesta y vincula a mano', async ({
   await expect(
     page.getByRole('heading', { name: 'Pagos recibidos' }),
   ).toBeVisible()
+  await expect(page.getByLabel('Fecha')).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/)
   await page.getByLabel('Buscar').fill(sembrado.codigoYape)
-  const filaYape = page.getByRole('row').filter({ hasText: sembrado.codigoYape })
+  const filaYape = cobroVisible(page, sembrado.codigoYape)
   await expect(filaYape.getByText(sembrado.pagador)).toBeVisible()
-  await expect(filaYape.getByText(`NVL-${sembrado.numeroYape}`)).toBeVisible()
+  await expect(filaYape.getByText('Aviso Yape')).toBeVisible()
+  await expect(
+    filaYape.getByText(`NVL-${sembrado.numeroYape}`, { exact: true }),
+  ).toBeVisible()
   const confirmar = filaYape.getByRole('button', { name: 'Confirmar' })
   await confirmar.scrollIntoViewIfNeeded()
   await confirmar.click()
   await expect(filaYape.getByText('vinculado')).toBeVisible({ timeout: 10_000 })
 
   await page.getByLabel('Buscar').fill(sembrado.codigoPlin)
-  const filaPlin = page.getByRole('row').filter({ hasText: sembrado.codigoPlin })
+  const filaPlin = cobroVisible(page, sembrado.codigoPlin)
   await filaPlin.getByRole('button', { name: 'Vincular' }).scrollIntoViewIfNeeded()
   await filaPlin.getByRole('button', { name: 'Vincular' }).click()
-  await filaPlin.getByRole('combobox', { name: 'Venta' }).click()
-  await page
-    .getByRole('listbox')
+  await filaPlin
+    .getByRole('listbox', { name: 'Venta' })
     .getByRole('option', { name: new RegExp(`NVL-${sembrado.numeroPlin}`) })
     .click()
   await filaPlin.getByRole('button', { name: 'Guardar' }).click()
@@ -132,4 +145,78 @@ test('el cajero ve un pago, confirma la propuesta y vincula a mano', async ({
   await expect(
     filaPlin.getByText(`NVL-${sembrado.numeroPlin}`, { exact: true }),
   ).toBeVisible()
+})
+
+test('el cajero de Lampa no ve un cobro de Paruro; el jefe sí y puede filtrar', async ({
+  page,
+}) => {
+  const sembrado = await sembrarPagosDeCaja()
+  process.env['FIRESTORE_EMULATOR_HOST'] = '127.0.0.1:8080'
+  const aplicacion = initializeApp(
+    { projectId: 'demo-suitpay' },
+    `e2e-paruro-${randomUUID()}`,
+  )
+  const codigoParuro = `PAR${randomUUID().slice(0, 8)}`
+  try {
+    const base = getFirestore(aplicacion)
+    await base.collection('usuarios').doc(JEFE_E2E.uid).set({
+      nombre: 'Jefe',
+      correo: JEFE_E2E.correo,
+      rol: 'jefe',
+      activo: true,
+      sucursal: 'lampa',
+      seriesAsignadas: [],
+    })
+    await base.collection('daily_payments').doc(`pago-paruro-${codigoParuro}`).set({
+      amount: 19.5,
+      paymentMethod: 'plin',
+      transactionCode: codigoParuro,
+      paymentTime: '12:10',
+      paymentDate: limaDateString(Date.now()),
+      sucursal: 'paruro',
+      source: 'listener',
+      createdAt: Timestamp.now(),
+    })
+  } finally {
+    await deleteApp(aplicacion)
+  }
+
+  await entrarComoCajeroE2E(page)
+  await page.goto('/scanner/pagos')
+  await page.getByLabel('Buscar').fill(codigoParuro)
+  await expect(
+    page.getByText('Ningún pago coincide con la búsqueda'),
+  ).toBeVisible()
+  await expect(page.locator(`[data-pago="${codigoParuro}"]`)).toHaveCount(0)
+  await page.getByLabel('Buscar').fill(sembrado.codigoYape)
+  await expect(cobroVisible(page, sembrado.codigoYape)).toBeVisible()
+
+  const abrirMenu = page.getByRole('button', { name: 'Abrir menú' })
+  if (await abrirMenu.isVisible()) await abrirMenu.click()
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await page.waitForURL(/\/acceso/, { timeout: 20_000 })
+  await entrarComoJefeE2E(page)
+  await page.goto('/scanner/pagos')
+  const enlacePagos = page.getByRole('link', { name: 'Pagos' })
+  const menuJefe = page.getByRole('button', { name: 'Abrir menú' })
+  await expect(enlacePagos.or(menuJefe)).toBeVisible()
+  if (await menuJefe.isVisible()) {
+    await menuJefe.click()
+    await expect(enlacePagos).toBeVisible()
+    await page.getByRole('button', { name: 'Cerrar menú' }).click()
+  } else {
+    await expect(enlacePagos).toBeVisible()
+  }
+  await page.getByLabel('Buscar').fill(codigoParuro)
+  await expect(cobroVisible(page, codigoParuro)).toBeVisible()
+  await expect(cobroVisible(page, codigoParuro).getByText('Paruro')).toBeVisible()
+  await page.getByLabel('Buscar').fill('')
+  await page.getByLabel('Tienda').click()
+  await page.getByRole('option', { name: 'Paruro' }).click()
+  await page.getByLabel('Buscar').fill(sembrado.codigoYape)
+  await expect(
+    page.getByText('Ningún pago coincide con la búsqueda'),
+  ).toBeVisible()
+  await page.getByLabel('Buscar').fill(codigoParuro)
+  await expect(cobroVisible(page, codigoParuro)).toBeVisible()
 })

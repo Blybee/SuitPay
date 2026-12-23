@@ -18,6 +18,8 @@
  * Credenciales sembradas:
  *   vendedor@suitpay.local / vendedor123   (rol vendedor)
  *   admin@suitpay.local    / admin1234     (rol administrador)
+ *   cajero@suitpay.local   / cajero123     (rol cajero, Lampa)
+ *   jefe@suitpay.local     / jefe1234      (rol jefe)
  */
 import { initializeApp, getApps } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
@@ -90,6 +92,14 @@ await crearUsuario(
   'cajero123',
   'Cajero Demo',
   'cajero',
+  'lampa',
+)
+await crearUsuario(
+  'jefe-demo',
+  'jefe@suitpay.local',
+  'jefe1234',
+  'Jefe Demo',
+  'jefe',
   'lampa',
 )
 

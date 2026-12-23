@@ -24,6 +24,7 @@ import type {
   VentaParaCruce,
 } from '../../domain/conciliacion/cruce-interno.ts'
 import { limaTimeHm } from '../../domain/escaner/fecha-lima.ts'
+import { sucursalDeConsultaDePagos } from '../../domain/conciliacion/alcance.ts'
 import { esMedioDigitalDeVenta } from '../../domain/conciliacion/medios.ts'
 import { esSucursalDeCaja } from '../../domain/escaner/sucursal.ts'
 import { esLocal } from '../../domain/locales/mapa.ts'
@@ -178,8 +179,7 @@ function sucursalDeConsulta(
   actor: ActorDeCaja,
   pedida: SucursalDeCruce | undefined,
 ): SucursalDeCruce | undefined {
-  if (!actor.esAdmin) return actor.sucursal
-  return pedida
+  return sucursalDeConsultaDePagos(actor, pedida)
 }
 
 async function guardarPropuestas(

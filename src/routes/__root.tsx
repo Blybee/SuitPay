@@ -12,6 +12,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import {
+  degradacionParaRuta,
   degradacionPrincipal,
   usarDegradacion,
   vigilarConectividad,
@@ -113,7 +114,7 @@ function Mostrador() {
         }
       >
         <BandaDegradacion
-          degradacion={degradacion}
+          degradacion={degradacionParaRuta(degradacion, pathnameEnPantalla)}
           onReintentarAsistencia={
             degradacion?.causa === 'asistencia'
               ? () => usarDegradacion.getState().resolver('asistencia')
