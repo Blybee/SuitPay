@@ -1,5 +1,6 @@
 import { getPeruDateString, parsePaymentData } from './parsear-pago.ts'
 import { isRecognizedAmount } from './monto.ts'
+import { porcentajeDeConfianza } from './confianza.ts'
 import type { SucursalDeCaja } from './sucursal.ts'
 
 export interface DocumentoOcr {
@@ -37,7 +38,7 @@ export function documentoDesdeTextoOcr(entrada: {
     transactionCode: parsed.transactionCode,
     paymentTime: parsed.paymentTime,
     ocrRawText: entrada.texto,
-    confidence: parsed.confidence,
+    confidence: porcentajeDeConfianza(parsed.confidence),
     paymentDate: getPeruDateString(),
     source: 'ocr',
     userId: entrada.userId,

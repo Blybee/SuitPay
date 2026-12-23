@@ -6,6 +6,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
+import { porcentajeDeConfianza } from '../../domain/escaner/confianza.ts'
 
 export interface CobroDelDia {
   readonly id: string
@@ -78,7 +79,9 @@ export function escucharCobros(entrada: {
             typeof datos.yapePendingId === 'string'
               ? datos.yapePendingId
               : undefined,
-          confidence: typeof datos.confidence === 'number' ? datos.confidence : 0,
+          confidence: porcentajeDeConfianza(
+            typeof datos.confidence === 'number' ? datos.confidence : 0,
+          ),
         } satisfies CobroDelDia
       })
       entrada.onDatos(cobros)

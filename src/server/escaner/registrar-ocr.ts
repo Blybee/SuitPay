@@ -3,6 +3,7 @@ import { storage, storageBucketDelEntorno } from '../firebase/admin.ts'
 import { fallar } from '../errores.ts'
 import { dailyPaymentIdForImage, isAlreadyExistsError } from '../../domain/escaner/id-pago.ts'
 import { documentoDesdeTextoOcr } from '../../domain/escaner/documento-ocr.ts'
+import { porcentajeDeConfianza } from '../../domain/escaner/confianza.ts'
 import { shouldEnqueueOcrVerification } from '../../domain/escaner/yape-match.ts'
 import { isRecognizedAmount } from '../../domain/escaner/monto.ts'
 import { getPeruDateString } from '../../domain/escaner/parsear-pago.ts'
@@ -193,7 +194,7 @@ export async function registrarPagoGemini(
       destinatarioIdentificado: parsed.destinatarioIdentificado,
       manualVerified: false, // pragma: allowlist secret
       ocrRawText: parsed.rawText,
-      confidence: parsed.confidence,
+      confidence: porcentajeDeConfianza(parsed.confidence),
       paymentDate: getPeruDateString(),
       userId: actor.uid,
       sucursal: actor.sucursal,

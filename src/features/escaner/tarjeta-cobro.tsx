@@ -13,6 +13,7 @@ import {
   presentacionDeCobro,
   restanteYape,
 } from '../../domain/escaner/cierre-caja.ts'
+import { porcentajeDeConfianza } from '../../domain/escaner/confianza.ts'
 import type { CobroDelDia } from './escuchar-cobros.ts'
 import type { PendienteYape } from './escuchar-pendientes.ts'
 
@@ -101,7 +102,7 @@ export function TarjetaCobro({
             </span>
           ) : (
             <span className="rounded-full bg-mesa px-3 py-1 text-xs font-semibold text-desvaida">
-              {cobro.confidence}%
+              {porcentajeDeConfianza(cobro.confidence)}%
             </span>
           )}
           {puedeBorrar ? (
