@@ -115,6 +115,22 @@ export function presentacionDeCobro(
   return source === 'yape_notif' ? 'verified' : 'percent'
 }
 
+/** Texto del campo Ventas: dos decimales, también cuando el total es 0. */
+export function textoDeVentas(valor: number): string {
+  if (!Number.isFinite(valor)) return '0.00'
+  return valor.toFixed(2)
+}
+
+/**
+ * El error genérico de permiso no dice el siguiente paso. En el cierre sí.
+ */
+export function mensajeDeErrorDeCierre(mensaje: string): string {
+  if (mensaje === 'Tu usuario no tiene permiso para esta operación.') {
+    return `${mensaje} Pide el acceso al administrador.`
+  }
+  return mensaje
+}
+
 /**
  * Al abrir Cierre: si ese día ya tiene cierre guardado, se muestra lo guardado.
  * Si no, se usa el total de ventas del sistema.

@@ -43,7 +43,9 @@ function IconoMetodo({ method }: { readonly method: string }) {
   return <HelpCircle className="size-6 text-desvaida" aria-hidden />
 }
 
-function lineaCandidato(candidato: PendienteYape['candidates'][number]): string {
+function lineaCandidato(
+  candidato: PendienteYape['candidates'][number],
+): string {
   const time = candidato.postTime ? limaTimeHm(candidato.postTime) : ''
   if (candidato.securityCode) {
     return time
@@ -91,7 +93,9 @@ export function TarjetaCobro({
           </span>
           {cobro.source === 'yape_notif' ? (
             <span className="rounded-full bg-mesa px-2 py-0.5 text-[10px] font-semibold text-tinta">
-              {cobro.yapeVerification === 'confirmada' ? 'Último cobro' : 'Cobro'}
+              {cobro.yapeVerification === 'confirmada'
+                ? 'Último cobro'
+                : 'Cobro'}
             </span>
           ) : null}
         </div>
@@ -135,7 +139,9 @@ export function TarjetaCobro({
             ) : null}
           </button>
           {cobro.source === 'yape_notif' && cobro.payerName ? (
-            <p className="mt-1 truncate text-xs text-tinta">{cobro.payerName}</p>
+            <p className="mt-1 truncate text-xs text-tinta">
+              {cobro.payerName}
+            </p>
           ) : null}
           {mostrarDestinatario ? (
             manual ? (
@@ -148,10 +154,15 @@ export function TarjetaCobro({
                 {cobro.destinatario || 'Destinatario OK'}
               </p>
             ) : (
-              <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-aviso">
-                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">Destinatario no identificado</span>
+              <div className="mt-1 flex min-w-0 items-start gap-1.5">
+                <p className="flex min-w-0 items-start gap-1 text-xs font-semibold text-aviso">
+                  <AlertTriangle
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden
+                  />
+                  <span className="whitespace-normal">
+                    Destinatario no identificado
+                  </span>
                 </p>
                 {puedeVerificar ? (
                   <button
@@ -167,7 +178,9 @@ export function TarjetaCobro({
               </div>
             )
           ) : cobro.destinatario ? (
-            <p className="mt-1 truncate text-xs text-desvaida">{cobro.destinatario}</p>
+            <p className="mt-1 truncate text-xs text-desvaida">
+              {cobro.destinatario}
+            </p>
           ) : null}
           <p className="mt-1 text-xs text-desvaida">
             {cobro.transactionCode || 'N/A'}

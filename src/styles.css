@@ -312,6 +312,16 @@
 }
 
 /*
+ * En /scanner, por debajo de 1024 px el toast queda bajo la fila de pestañas.
+ * La variable la pone la pantalla del escáner; en el resto de rutas no existe.
+ */
+@media (max-width: 1023px) {
+  html[data-escaner-toasts] [data-sileo-viewport][data-position^='top'] {
+    top: var(--escaner-toast-top, 0px);
+  }
+}
+
+/*
  * Menú móvil de la barra lateral (Popover API). Resetea el UA popover
  * (centrado/auto-size) y lo ancla bajo la barra superior.
  */

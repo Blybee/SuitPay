@@ -7,7 +7,11 @@ import type { CobroDelDia } from './escuchar-cobros.ts'
 import { escucharPendientesYape } from './escuchar-pendientes.ts'
 import type { PendienteYape } from './escuchar-pendientes.ts'
 import { CapturaDeComprobante } from './camara.tsx'
-import { rutaDeImagen, subirImagenDeCobro, urlDeImagen } from './almacenamiento.ts'
+import {
+  rutaDeImagen,
+  subirImagenDeCobro,
+  urlDeImagen,
+} from './almacenamiento.ts'
 import type { MotorDeEscaneo } from './almacenamiento.ts'
 import { leerConSaloOcr } from './salo-ocr.ts'
 import { FormularioCierre } from './cierre-caja.tsx'
@@ -30,6 +34,19 @@ import {
 type Pestana = 'escaner' | 'cierre'
 type Modo = 'ocr' | 'ia'
 type MotorOcr = 'salo' | 'vision'
+
+function etiquetaMetodoPago(method: string): string {
+  const labels: Record<string, string> = {
+    yape: 'Yape',
+    plin: 'Plin',
+    bcp: 'BCP',
+    interbank: 'Interbank',
+    bbva: 'BBVA',
+    pos: 'POS',
+    other: 'Otro',
+  }
+  return labels[method] || method.toUpperCase()
+}
 
 function etiquetaMotor(modo: Modo, motor: MotorOcr): string {
   if (modo === 'ia') return 'IA'
@@ -78,13 +95,17 @@ export function PantallaEscaner() {
       fechas: [hoy],
       sucursal,
       onDatos: setCobros,
-      onError: () => avisar({ tono: 'error', mensaje: 'No se pudieron leer los cobros.' }),
+      onError: () =>
+        avisar({ tono: 'error', mensaje: 'No se pudieron leer los cobros.' }),
     })
     const dejarEsperas = escucharPendientesYape({
       sucursal,
       onDatos: setEsperas,
       onError: () =>
-        avisar({ tono: 'error', mensaje: 'No se pudieron leer las esperas Yape.' }),
+        avisar({
+          tono: 'error',
+          mensaje: 'No se pudieron leer las esperas Yape.',
+        }),
     })
     return () => {
       dejarCobros()
@@ -100,7 +121,11 @@ export function PantallaEscaner() {
   const dudaPorCobro = useMemo(() => {
     const map = new Map<string, PendienteYape>()
     for (const row of esperas) {
-      if (row.origin === 'ocr' && row.status === 'doubt' && row.dailyPaymentId) {
+      if (
+        row.origin === 'ocr' &&
+        row.status === 'doubt' &&
+        row.dailyPaymentId
+      ) {
         map.set(row.dailyPaymentId, row)
       }
     }
@@ -142,7 +167,11 @@ export function PantallaEscaner() {
           id,
           previewUrl,
           modo: modoUsado,
-          estado: existente?.filePath ? (modoUsado === 'ia' ? 'processing_ai' : 'processing_ocr') : 'uploading',
+          estado: existente?.filePath
+            ? modoUsado === 'ia'
+              ? 'processing_ai'
+              : 'processing_ocr'
+            : 'uploading',
           fotoGuardada: Boolean(existente?.filePath),
           blob,
           filePath: existente?.filePath,
@@ -164,7 +193,8 @@ export function PantallaEscaner() {
                     ...item,
                     filePath,
                     fotoGuardada: true, // pragma: allowlist secret
-                    estado: modoUsado === 'ia' ? 'processing_ai' : 'processing_ocr',
+                    estado:
+                      modoUsado === 'ia' ? 'processing_ai' : 'processing_ocr',
                   }
                 : item,
             ),
@@ -235,6 +265,41 @@ export function PantallaEscaner() {
     cobrosVisibles.length > 0 ||
     esperasLista.length > 0 ||
     dudaPorCobro.size > 0
+
+  useEffect(() => {
+    const raiz = document.documentElement
+    const colocar = () => {
+      if (window.innerWidth >= 1024) {
+        raiz.removeAttribute('data-escaner-toasts')
+        raiz.style.removeProperty('--escaner-toast-top')
+        return
+      }
+      const pestanas = document.querySelector(
+        '[aria-label="Sección del escáner"]',
+      )
+      if (!(pestanas instanceof HTMLElement)) return
+      const bajo = Math.max(
+        8,
+        Math.ceil(pestanas.getBoundingClientRect().bottom + 8),
+      )
+      raiz.setAttribute('data-escaner-toasts', '')
+      raiz.style.setProperty('--escaner-toast-top', `${bajo}px`)
+    }
+    colocar()
+    const marco = window.requestAnimationFrame(colocar)
+    window.addEventListener('resize', colocar)
+    document.addEventListener('scroll', colocar, {
+      passive: true, // pragma: allowlist secret
+      capture: true, // pragma: allowlist secret
+    })
+    return () => {
+      window.cancelAnimationFrame(marco)
+      window.removeEventListener('resize', colocar)
+      document.removeEventListener('scroll', colocar, true) // pragma: allowlist secret
+      raiz.removeAttribute('data-escaner-toasts')
+      raiz.style.removeProperty('--escaner-toast-top')
+    }
+  }, [pestana])
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4">
@@ -379,32 +444,46 @@ export function PantallaEscaner() {
                     key={item.id}
                     pendiente={item}
                     onCerrar={() =>
-                      setPendientes((prev) => prev.filter((p) => p.id !== item.id))
+                      setPendientes((prev) =>
+                        prev.filter((p) => p.id !== item.id),
+                      )
                     }
                     onReintentar={() => {
-                      if (item.blob) void procesar(item.blob, item.previewUrl, item)
+                      if (item.blob)
+                        void procesar(item.blob, item.previewUrl, item)
                     }}
                     onVerFoto={() => setVisor(item.previewUrl)}
                   />
                 ))}
-                {esperasLista.map((espera) => (
-                  <TarjetaEsperaYape
-                    key={espera.id}
-                    pendiente={espera}
-                    ahoraMs={ahoraMs}
-                    puedeActuar={puedeActuar}
-                    onCancelar={() =>
-                      void cancelarYapePendienteFn({
-                        data: { pendingId: espera.id },
-                      })
-                    }
-                    onResolver={(notificationId) =>
-                      void resolverYapeDudaFn({
-                        data: { pendingId: espera.id, notificationId },
-                      })
-                    }
-                  />
-                ))}
+                {esperasLista.map((espera) => {
+                  const ligado = cobros.find(
+                    (cobro) => cobro.id === espera.dailyPaymentId,
+                  )
+                  return (
+                    <TarjetaEsperaYape
+                      key={espera.id}
+                      pendiente={espera}
+                      ahoraMs={ahoraMs}
+                      puedeActuar={puedeActuar}
+                      metodo={
+                        ligado
+                          ? etiquetaMetodoPago(ligado.paymentMethod)
+                          : undefined
+                      }
+                      leidoPorIa={ligado?.source === 'gemini'}
+                      onCancelar={() =>
+                        void cancelarYapePendienteFn({
+                          data: { pendingId: espera.id },
+                        })
+                      }
+                      onResolver={(notificationId) =>
+                        void resolverYapeDudaFn({
+                          data: { pendingId: espera.id, notificationId },
+                        })
+                      }
+                    />
+                  )
+                })}
                 {cobrosVisibles.map((cobro) => (
                   <TarjetaCobro
                     key={cobro.id}

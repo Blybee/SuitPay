@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { Check, Loader2, Mic, Plus, Trash2, X } from 'lucide-react'
 import {
   aplicarDictadoDeCierre,
+  mensajeDeErrorDeCierre,
+  textoDeVentas,
   totalesDeCierre,
   ventasAlAbrirCierre,
 } from '../../domain/escaner/cierre-caja.ts'
@@ -42,9 +44,8 @@ function formatAmountInput(value: number): string {
   return String(value)
 }
 
-function formatVentasDelSistema(value: number): string {
-  if (!Number.isFinite(value)) return '0'
-  return String(value)
+export function formatVentasDelSistema(value: number): string {
+  return textoDeVentas(value)
 }
 
 function gastosPorOmision(): FilaGasto[] {
@@ -230,7 +231,7 @@ export function FormularioCierre({
           pagosPendientes?: { cliente: string; deuda: number }[]
         }
         setVentas(
-          formatAmountInput(
+          formatVentasDelSistema(
             ventasAlAbrirCierre({
               guardado: Number(d.ventas) || 0,
               sistema: Number.isFinite(ventasDelSistema) ? ventasDelSistema : 0,
@@ -369,7 +370,11 @@ export function FormularioCierre({
     })
     setGuardando(false) // pragma: allowlist secret
     if (!respuesta.ok) {
-      setError(respuesta.error?.mensaje ?? 'No se pudo guardar el cierre.')
+      setError(
+        mensajeDeErrorDeCierre(
+          respuesta.error?.mensaje ?? 'No se pudo guardar el cierre.',
+        ),
+      )
       return
     }
     setGuardado(true) // pragma: allowlist secret
