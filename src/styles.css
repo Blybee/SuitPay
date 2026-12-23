@@ -312,14 +312,13 @@
 }
 
 /*
- * En /scanner, por debajo de 1024 px el toast queda bajo la tarjeta de
- * Total del Día (pestañas, monto y selector OCR/IA). La variable la pone
- * la pantalla del escáner; en el resto de rutas no existe.
+ * En /scanner el toast usa --escaner-toast-top y queda bajo el botón de
+ * escaneo y «Últimos pagos», sin tapar Total del Día, el selector OCR/IA
+ * ni las pestañas. En Cierre, bajo 1024 px, queda bajo las pestañas. La
+ * variable la pone la pantalla del escáner; en el resto de rutas no existe.
  */
-@media (max-width: 1023px) {
-  html[data-escaner-toasts] [data-sileo-viewport][data-position^='top'] {
-    top: var(--escaner-toast-top, 0px);
-  }
+html[data-escaner-toasts] [data-sileo-viewport][data-position^='top'] {
+  top: var(--escaner-toast-top, 0px);
 }
 
 /*

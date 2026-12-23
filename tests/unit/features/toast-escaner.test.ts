@@ -1,48 +1,80 @@
 import { describe, expect, it } from 'vitest'
 import {
-  desplazamientoAnteriorBajoPestanas,
+  desplazamientoAnteriorBajoTotal,
   desplazamientoDelToastEscaner,
 } from '../../../src/features/escaner/toast-escaner.ts'
 
+function seCruzaConElBoton(
+  topToast: number,
+  altoToast: number,
+  boton: { top: number; bottom: number },
+): boolean {
+  const fondoToast = topToast + altoToast
+  return topToast < boton.bottom && fondoToast > boton.top
+}
+
 describe('toast de /scanner bajo 1024 px', () => {
-  it('queda bajo la tarjeta de Total del Día, no bajo las pestañas', () => {
+  it('a 390 queda bajo el botón de escaneo y no lo cruza', () => {
     const fondoPestanas = 124
-    const fondoMontoTotal = 248
-    const fondoSelector = 268
-    const fondoTarjetaTotal = 292
+    const fondoMontoTotal = 226
+    const fondoSelector = 251
+    const fondoTarjetaTotal = 285
+    const boton = { top: 301, bottom: 381 }
+    const fondoUltimosPagos = 432
+    const altoToastDosLineas = 96
+
     const top = desplazamientoDelToastEscaner({
       anchoVentana: 390,
       fondoPestanas,
       fondoMontoTotal,
       fondoSelector,
       fondoTarjetaTotal,
+      fondoBotonEscanear: boton.bottom,
+      fondoUltimosPagos,
     })
-    expect(top).toBe(300)
-    expect(top).toBeGreaterThan(fondoTarjetaTotal)
-    expect(top).toBeGreaterThan(fondoMontoTotal)
-    expect(top).toBeGreaterThan(fondoSelector)
+    expect(top).not.toBeNull()
+    expect(top!).toBeGreaterThan(boton.bottom)
+    expect(top!).toBeGreaterThan(fondoUltimosPagos)
+    expect(seCruzaConElBoton(top!, altoToastDosLineas, boton)).toBe(false) // pragma: allowlist secret
 
-    const anterior = desplazamientoAnteriorBajoPestanas(fondoPestanas)
-    expect(anterior).toBe(132)
-    expect(anterior).toBeLessThan(fondoMontoTotal)
-    expect(anterior).toBeLessThan(fondoSelector)
-    expect(anterior).toBeLessThan(fondoTarjetaTotal)
+    const cuarta = desplazamientoAnteriorBajoTotal({
+      fondoPestanas,
+      fondoMontoTotal,
+      fondoSelector,
+      fondoTarjetaTotal,
+    })
+    expect(cuarta).toBe(293)
+    expect(cuarta).toBeLessThan(boton.bottom)
+    expect(seCruzaConElBoton(cuarta, altoToastDosLineas, boton)).toBe(true) // pragma: allowlist secret
   })
 
-  it('a 768 también baja bajo el selector, no solo bajo las pestañas', () => {
+  it('a 768 queda bajo el botón de escaneo y no lo cruza', () => {
+    const boton = { top: 248, bottom: 328 }
+    const altoToastDosLineas = 93
     const top = desplazamientoDelToastEscaner({
       anchoVentana: 768,
       fondoPestanas: 71,
-      fondoMontoTotal: 168,
-      fondoSelector: 188,
-      fondoTarjetaTotal: 210,
+      fondoMontoTotal: 173,
+      fondoSelector: 198,
+      fondoTarjetaTotal: 232,
+      fondoBotonEscanear: boton.bottom,
+      fondoUltimosPagos: 379,
     })
-    expect(top).toBe(218)
-    expect(desplazamientoAnteriorBajoPestanas(71)).toBe(79)
-    expect(desplazamientoAnteriorBajoPestanas(71)).toBeLessThan(188)
+    expect(top).not.toBeNull()
+    expect(top!).toBeGreaterThan(boton.bottom)
+    expect(seCruzaConElBoton(top!, altoToastDosLineas, boton)).toBe(false) // pragma: allowlist secret
+
+    const cuarta = desplazamientoAnteriorBajoTotal({
+      fondoPestanas: 71,
+      fondoMontoTotal: 173,
+      fondoSelector: 198,
+      fondoTarjetaTotal: 232,
+    })
+    expect(cuarta).toBe(240)
+    expect(seCruzaConElBoton(cuarta, altoToastDosLineas, boton)).toBe(true) // pragma: allowlist secret
   })
 
-  it('en Cierre, sin tarjeta de total, queda bajo las pestañas', () => {
+  it('en Cierre, sin botón de escaneo, queda bajo las pestañas', () => {
     expect(
       desplazamientoDelToastEscaner({
         anchoVentana: 390,
@@ -50,18 +82,42 @@ describe('toast de /scanner bajo 1024 px', () => {
         fondoMontoTotal: null,
         fondoSelector: null,
         fondoTarjetaTotal: null,
+        fondoBotonEscanear: null,
+        fondoUltimosPagos: null,
       }),
     ).toBe(132)
   })
 
-  it('a 1440 no desplaza el toast', () => {
+  it('a 1440 el toast de dos líneas no llega al selector OCR/IA', () => {
+    const selector = { top: 122, bottom: 198 }
+    const boton = { top: 248, bottom: 328 }
+    const altoToastDosLineas = 93
+    const top = desplazamientoDelToastEscaner({
+      anchoVentana: 1440,
+      fondoPestanas: 71,
+      fondoMontoTotal: 173,
+      fondoSelector: selector.bottom,
+      fondoTarjetaTotal: 232,
+      fondoBotonEscanear: boton.bottom,
+      fondoUltimosPagos: 379,
+    })
+    expect(top).not.toBeNull()
+    expect(top!).toBeGreaterThan(selector.bottom)
+    expect(top!).toBeGreaterThan(boton.bottom)
+    const fondoToast = top! + altoToastDosLineas
+    expect(top! < selector.bottom && fondoToast > selector.top).toBe(false) // pragma: allowlist secret
+  })
+
+  it('a 1440 en Cierre no desplaza el toast', () => {
     expect(
       desplazamientoDelToastEscaner({
         anchoVentana: 1440,
         fondoPestanas: 71,
-        fondoMontoTotal: 168,
-        fondoSelector: 188,
-        fondoTarjetaTotal: 210,
+        fondoMontoTotal: null,
+        fondoSelector: null,
+        fondoTarjetaTotal: null,
+        fondoBotonEscanear: null,
+        fondoUltimosPagos: null,
       }),
     ).toBeNull()
   })

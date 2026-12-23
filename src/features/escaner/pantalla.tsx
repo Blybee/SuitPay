@@ -270,11 +270,6 @@ export function PantallaEscaner() {
   useEffect(() => {
     const raiz = document.documentElement
     const colocar = () => {
-      if (window.innerWidth >= 1024) {
-        raiz.removeAttribute('data-escaner-toasts')
-        raiz.style.removeProperty('--escaner-toast-top')
-        return
-      }
       const pestanas = document.querySelector(
         '[aria-label="Sección del escáner"]',
       )
@@ -291,6 +286,8 @@ export function PantallaEscaner() {
         fondoMontoTotal: fondoDe('[data-monto-total-dia]'),
         fondoSelector: fondoDe('[data-selector-ocr-ia]'),
         fondoTarjetaTotal: fondoDe('[data-tarjeta-total-dia]'),
+        fondoBotonEscanear: fondoDe('[data-boton-escanear]'),
+        fondoUltimosPagos: fondoDe('[data-ultimos-pagos]'),
       })
       if (bajo === null) {
         raiz.removeAttribute('data-escaner-toasts')
@@ -436,6 +433,7 @@ export function PantallaEscaner() {
 
           <button
             type="button"
+            data-boton-escanear=""
             onClick={() => setCamara(true)} // pragma: allowlist secret
             className="mb-2 flex w-full items-center justify-center gap-3 rounded-2xl bg-tinta py-6 text-xl font-semibold text-papel shadow-sm"
           >
@@ -448,7 +446,12 @@ export function PantallaEscaner() {
           </button>
 
           <div className="space-y-3">
-            <h3 className="text-lg font-semibold text-tinta">Últimos pagos</h3>
+            <h3
+              data-ultimos-pagos=""
+              className="text-lg font-semibold text-tinta"
+            >
+              Últimos pagos
+            </h3>
             {!hayLista ? (
               <div className="rounded-2xl bg-papel p-8 text-center shadow-sm">
                 <p className="text-desvaida">No hay pagos registrados hoy</p>
@@ -528,7 +531,7 @@ export function PantallaEscaner() {
                             tono: 'error',
                             mensaje:
                               respuesta.error?.mensaje ??
-                              'No se pudo verificar el cobro.',
+                              'No se pudo verificar el cobro. Vuelve a intentarlo.',
                           })
                         }
                       })
