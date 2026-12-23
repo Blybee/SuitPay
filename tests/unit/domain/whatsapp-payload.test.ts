@@ -134,12 +134,21 @@ describe('payload de WhatsApp Cloud API', () => {
   it('el lote solo admite es_pago no procesada', () => {
     expect(fotoEntraAlLote({ estado: 'es_pago', procesada: false })).toBe(true) // pragma: allowlist secret
     expect(fotoEntraAlLote({ estado: 'no_es_pago', procesada: false })).toBe( // pragma: allowlist secret
+      // pragma: allowlist secret
       false, // pragma: allowlist secret
     )
     expect(fotoEntraAlLote({ estado: 'sin_revisar', procesada: false })).toBe( // pragma: allowlist secret
+      // pragma: allowlist secret
       false, // pragma: allowlist secret
     )
     expect(fotoEntraAlLote({ estado: 'es_pago', procesada: true })).toBe(false) // pragma: allowlist secret
+    expect(
+      fotoEntraAlLote({
+        estado: 'es_pago',
+        procesada: false, // pragma: allowlist secret
+        quitada: true, // pragma: allowlist secret
+      }),
+    ).toBe(false) // pragma: allowlist secret
   })
 
   it('el id de cobro de WhatsApp sale de la ruta y no choca con el escáner', () => {

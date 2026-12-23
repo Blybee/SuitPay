@@ -75,6 +75,7 @@ export async function listarFotosWhatsApp(
   const snap = await consulta.get()
   const fotos: FotoTablero[] = []
   for (const doc of snap.docs) {
+    if (doc.get('quitada') === true) continue
     const foto = fotoDesdeDoc(doc.id, doc.data())
     if (foto === null) continue
     if (
@@ -116,7 +117,38 @@ export async function marcarFotoWhatsApp(
   if (snap.get('procesada') === true) {
     fallar('peticion_invalida', { campo: 'procesada' })
   }
+  if (snap.get('quitada') === true) {
+    fallar('peticion_invalida', { campo: 'quitada' })
+  }
   await ref.update({ estado })
+}
+
+export async function quitarFotoWhatsApp(
+  identidad: Identidad,
+  fotoId: string,
+): Promise<void> {
+  if (identidad.rol === 'jefe') fallar('rol_insuficiente')
+  const actor = await exigirActorDeCaja(identidad)
+  const ref = bd().collection(COLECCIONES.whatsappFotos).doc(fotoId)
+  const snap = await ref.get()
+  if (!snap.exists) fallar('no_encontrado', { recurso: 'foto' })
+  const sucursal = esSucursalDeCaja(snap.get('sucursal'))
+    ? snap.get('sucursal')
+    : null
+  if (
+    !cajeroVeFoto({
+      rol: identidad.rol,
+      sucursalCajero: actor.sucursal,
+      sucursalFoto: sucursal,
+    })
+  ) {
+    fallar('rol_insuficiente')
+  }
+  if (snap.get('quitada') === true) return
+  if (snap.get('procesada') === true) {
+    fallar('peticion_invalida', { campo: 'procesada' })
+  }
+  await ref.update({ quitada: true })
 }
 
 export async function leerImagenFotoWhatsApp(

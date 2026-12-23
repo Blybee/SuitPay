@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
 import { usarSesion } from '../sesion/almacen.ts'
 import { usarNotificaciones } from '../notificaciones/almacen.ts'
 import { Boton } from '../../ui/componentes/primitivas.tsx'
+import { Modal } from '../../ui/componentes/Modal.tsx'
 import { VisorDeComprobante } from '../escaner/visor-comprobante.tsx'
 import { leerSucursalDeCajaFn } from '../escaner/escaner.funciones.ts'
 import type { EstadoDeFotoWhatsApp } from '../../domain/whatsapp/estados.ts'
@@ -17,6 +19,7 @@ import {
   listarFotosWhatsAppFn,
   marcarFotoWhatsAppFn,
   procesarLoteWhatsAppFn,
+  quitarFotoWhatsAppFn,
 } from './whatsapp.funciones.ts'
 
 interface FotoVista {
@@ -75,6 +78,25 @@ function claveCliente(foto: FotoVista): string {
   return `${tel}·${nom}`
 }
 
+function BotonQuitarFoto({
+  etiqueta,
+  onPedir,
+}: {
+  readonly etiqueta: string
+  readonly onPedir: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-borde bg-papel text-desvaida transition-[color,background-color,border-color] duration-rapida ease-salida hover:border-tinta/40 hover:bg-mesa hover:text-tinta focus-visible:border-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tinta/10 motion-reduce:transition-none"
+      onClick={onPedir}
+    >
+      <X className="size-4" aria-hidden />
+    </button>
+  )
+}
+
 function leerFotos(resultado: unknown): FotoVista[] {
   if (!Array.isArray(resultado)) return []
   const fotos: FotoVista[] = []
@@ -118,6 +140,8 @@ export function TableroWhatsApp() {
   const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(new Set())
   const [miniaturas, setMiniaturas] = useState<Record<string, string>>({})
   const [visor, setVisor] = useState<string | null>(null)
+  const [fotoAQuitar, setFotoAQuitar] = useState<string | null>(null)
+  const [quitando, setQuitando] = useState(false) // pragma: allowlist secret
   const [lote, setLote] = useState<ResultadoLoteVista[] | null>(null)
   const [ocupado, setOcupado] = useState(false) // pragma: allowlist secret
   const [cargador, setCargador] = useState(false) // pragma: allowlist secret
@@ -197,6 +221,11 @@ export function TableroWhatsApp() {
   }, [recargar])
 
   useEffect(() => {
+    if (fotoAQuitar === null) return
+    document.querySelector<HTMLButtonElement>('[data-cancelar-quitar]')?.focus()
+  }, [fotoAQuitar])
+
+  useEffect(() => {
     let cancelado = false // pragma: allowlist secret
     async function cargarMiniaturas() {
       const siguientes: Record<string, string> = {}
@@ -247,6 +276,26 @@ export function TableroWhatsApp() {
       return
     }
     await recargar({ silencioso: true })
+  }
+
+  async function confirmarQuitar() {
+    if (fotoAQuitar === null || quitando) return
+    setQuitando(true)
+    try {
+      const respuesta = await quitarFotoWhatsAppFn({
+        data: { fotoId: fotoAQuitar },
+      })
+      if (!respuesta.ok) {
+        avisar({ tono: 'error', mensaje: 'No se pudo quitar la foto.' })
+        return
+      }
+      setFotoAQuitar(null)
+      await recargar({ silencioso: true })
+    } catch {
+      avisar({ tono: 'error', mensaje: 'No se pudo quitar la foto.' })
+    } finally {
+      setQuitando(false) // pragma: allowlist secret
+    }
   }
 
   async function procesar() {
@@ -450,17 +499,28 @@ export function TableroWhatsApp() {
                 ? 'Lampa'
                 : 'Paruro'
               : 'Sin tienda'
+            const unica = lista.length === 1 ? lista[0] : undefined
             return (
               <section
                 key={clave}
                 className="min-w-0 rounded-2xl bg-papel p-3 shadow-sm"
               >
-                <h2 className="truncate text-sm font-bold text-tinta">
-                  {titulo}
-                </h2>
-                <p className="truncate text-xs text-desvaida">
-                  {telefono} · {tienda}
-                </p>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-sm font-bold text-tinta">
+                      {titulo}
+                    </h2>
+                    <p className="truncate text-xs text-desvaida">
+                      {telefono} · {tienda}
+                    </p>
+                  </div>
+                  {puedeMarcar && unica !== undefined && !unica.procesada ? (
+                    <BotonQuitarFoto
+                      etiqueta="Quitar foto"
+                      onPedir={() => setFotoAQuitar(unica.id)}
+                    />
+                  ) : null}
+                </div>
                 <div className="mt-2 flex flex-col gap-2">
                   {lista.map((foto) => {
                     const puedeElegir =
@@ -468,11 +528,21 @@ export function TableroWhatsApp() {
                       foto.estado === 'es_pago' &&
                       !foto.procesada
                     const marcada = seleccion.has(foto.id)
+                    const quitarEnFoto =
+                      puedeMarcar && lista.length > 1 && !foto.procesada
                     return (
                       <article
                         key={foto.id}
                         className="rounded-xl border border-borde p-2"
                       >
+                        {quitarEnFoto ? (
+                          <div className="mb-1 flex justify-end">
+                            <BotonQuitarFoto
+                              etiqueta={`Quitar foto de ${horaCortaLima(foto.timestampUnix)}`}
+                              onPedir={() => setFotoAQuitar(foto.id)}
+                            />
+                          </div>
+                        ) : null}
                         <button
                           type="button"
                           className="block w-full overflow-hidden rounded-lg bg-mesa"
@@ -587,6 +657,39 @@ export function TableroWhatsApp() {
       {visor ? (
         <VisorDeComprobante url={visor} onCerrar={() => setVisor(null)} />
       ) : null}
+
+      <Modal
+        abierta={fotoAQuitar !== null}
+        alCambiar={(ahora) => {
+          if (!ahora && !quitando) setFotoAQuitar(null)
+        }}
+        titulo="¿Quitar esta foto?"
+        noSeCierraSola={quitando}
+        pie={
+          <>
+            <Boton
+              data-cancelar-quitar=""
+              variante="discreto"
+              disabled={quitando}
+              onClick={() => setFotoAQuitar(null)}
+            >
+              Cancelar
+            </Boton>
+            <Boton
+              variante="peligro"
+              disabled={quitando}
+              aria-busy={quitando}
+              onClick={() => void confirmarQuitar()}
+            >
+              Quitar
+            </Boton>
+          </>
+        }
+      >
+        <p className="text-sm text-desvaida">
+          Sale del tablero. El archivo no se borra.
+        </p>
+      </Modal>
     </div>
   )
 }

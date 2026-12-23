@@ -10,8 +10,10 @@ import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
 import { bd, COLECCIONES } from '../../src/server/firebase/admin.ts'
 import { recibirFotoWhatsApp } from '../../src/server/whatsapp/recibir.ts'
 import {
+  leerImagenFotoWhatsApp,
   listarFotosWhatsApp,
   marcarFotoWhatsApp,
+  quitarFotoWhatsApp,
 } from '../../src/server/whatsapp/tablero.ts'
 import { procesarLoteWhatsApp } from '../../src/server/whatsapp/lote.ts'
 import type { FotoEntranteWhatsApp } from '../../src/domain/whatsapp/payload.ts'
@@ -75,6 +77,11 @@ const JEFE: Identidad = {
   rol: 'jefe',
   nombre: 'Jefe Demo',
 }
+const ADMIN: Identidad = {
+  uid: 'admin-demo',
+  rol: 'administrador',
+  nombre: 'Admin Demo',
+}
 
 describeConEmulador('fotos de WhatsApp en el emulador', () => {
   beforeAll(() => {
@@ -112,6 +119,11 @@ describeConEmulador('fotos de WhatsApp en el emulador', () => {
     })
     await bd().collection(COLECCIONES.usuarios).doc('jefe-demo').set({
       rol: 'jefe',
+      sucursal: 'lampa',
+      activo: true,
+    })
+    await bd().collection(COLECCIONES.usuarios).doc('admin-demo').set({
+      rol: 'administrador',
       sucursal: 'lampa',
       activo: true,
     })
@@ -270,6 +282,153 @@ describeConEmulador('fotos de WhatsApp en el emulador', () => {
     )
     expect(cobros.docs[0]?.get('paymentTime')).not.toBe('')
   })
+
+  it('quitar una foto de un cliente con varias deja la otra visible y el medio intacto', async () => {
+    await recibirFotoWhatsApp(
+      foto({
+        mensajeId: 'wamid.cotiza',
+        phoneNumberId: 'demo-phone-lampa',
+        timestampUnix: 1_700_000_100,
+      }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await recibirFotoWhatsApp(
+      foto({
+        mensajeId: 'wamid.pago',
+        phoneNumberId: 'demo-phone-lampa',
+        timestampUnix: 1_700_000_000,
+      }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await marcarFotoWhatsApp(CAJERO_LAMPA, 'wamid.cotiza', 'no_es_pago')
+    await marcarFotoWhatsApp(CAJERO_LAMPA, 'wamid.pago', 'es_pago')
+    await quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.cotiza')
+    const visibles = await listarFotosWhatsApp(CAJERO_LAMPA, {})
+    expect(visibles.map((f) => f.id)).toEqual(['wamid.pago'])
+    const docCotiza = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.cotiza')
+      .get()
+    expect(docCotiza.exists).toBe(true)
+    expect(docCotiza.get('quitada')).toBe(true)
+    const medio = await leerImagenFotoWhatsApp(CAJERO_LAMPA, 'wamid.cotiza')
+    expect(medio.base64.length).toBeGreaterThan(8)
+  })
+
+  it('quitar la última foto visible saca al cliente del tablero y no borra el documento', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.unica', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.unica')
+    const visibles = await listarFotosWhatsApp(CAJERO_LAMPA, {})
+    expect(visibles.map((f) => f.id)).not.toContain('wamid.unica')
+    const docFoto = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.unica')
+      .get()
+    expect(docFoto.exists).toBe(true)
+    expect(docFoto.get('quitada')).toBe(true)
+  })
+
+  it('una foto quitada marcada como pago no entra al lote ni crea cobro', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.pago', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await marcarFotoWhatsApp(CAJERO_LAMPA, 'wamid.pago', 'es_pago')
+    await quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.pago')
+    const resultado = await procesarLoteWhatsApp(
+      CAJERO_LAMPA,
+      ['wamid.pago'],
+      'ia',
+    )
+    expect(resultado[0]?.resultado).toBe('omitida')
+    expect(resultado[0]?.motivo).toBe('quitada')
+    const cobros = await bd().collection(COLECCIONES.cobrosDelDia).get()
+    expect(cobros.size).toBe(0)
+    const docFoto = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.pago')
+      .get()
+    expect(docFoto.get('procesada')).not.toBe(true)
+  })
+
+  it('quitar dos veces la misma foto no falla y el documento sigue ahí', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.idem', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.idem')
+    await quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.idem')
+    const docFoto = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.idem')
+      .get()
+    expect(docFoto.exists).toBe(true)
+    expect(docFoto.get('quitada')).toBe(true)
+    const visibles = await listarFotosWhatsApp(CAJERO_LAMPA, {})
+    expect(visibles.map((f) => f.id)).not.toContain('wamid.idem')
+  })
+
+  it('una foto procesada no se puede quitar', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.pago', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await marcarFotoWhatsApp(CAJERO_LAMPA, 'wamid.pago', 'es_pago')
+    const lote = await procesarLoteWhatsApp(CAJERO_LAMPA, ['wamid.pago'], 'ia')
+    expect(lote[0]?.resultado).toBe('registrada')
+    await expect(
+      quitarFotoWhatsApp(CAJERO_LAMPA, 'wamid.pago'),
+    ).rejects.toMatchObject({ codigo: 'peticion_invalida' })
+    const visibles = await listarFotosWhatsApp(CAJERO_LAMPA, {})
+    expect(visibles.map((f) => f.id)).toContain('wamid.pago')
+    const docFoto = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.pago')
+      .get()
+    expect(docFoto.get('quitada')).not.toBe(true)
+  })
+
+  it('el jefe no puede quitar una foto', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.lampa', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await expect(quitarFotoWhatsApp(JEFE, 'wamid.lampa')).rejects.toMatchObject(
+      { codigo: 'rol_insuficiente' },
+    )
+    const visibles = await listarFotosWhatsApp(JEFE, {})
+    expect(visibles.map((f) => f.id)).toContain('wamid.lampa')
+  })
+
+  it('el cajero de Paruro no quita una foto de Lampa', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.lampa', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await expect(
+      quitarFotoWhatsApp(CAJERO_PARURO, 'wamid.lampa'),
+    ).rejects.toMatchObject({ codigo: 'rol_insuficiente' })
+    const visibles = await listarFotosWhatsApp(CAJERO_LAMPA, {})
+    expect(visibles.map((f) => f.id)).toContain('wamid.lampa')
+    const docFoto = await bd()
+      .collection(COLECCIONES.whatsappFotos)
+      .doc('wamid.lampa')
+      .get()
+    expect(docFoto.get('quitada')).not.toBe(true)
+  })
+
+  it('el administrador quita una foto de Lampa', async () => {
+    await recibirFotoWhatsApp(
+      foto({ mensajeId: 'wamid.lampa', phoneNumberId: 'demo-phone-lampa' }),
+      async () => ({ bytes: JPEG, mimeType: 'image/jpeg' }),
+    )
+    await quitarFotoWhatsApp(ADMIN, 'wamid.lampa')
+    const visibles = await listarFotosWhatsApp(ADMIN, {})
+    expect(visibles.map((f) => f.id)).not.toContain('wamid.lampa')
+  })
 })
 
 describeConEmulador('reglas de whatsapp_fotos', () => {
@@ -343,6 +502,11 @@ describeConEmulador('reglas de whatsapp_fotos', () => {
     await assertFails(
       updateDoc(doc(cajero, 'whatsapp_fotos/wamid.lampa'), {
         sucursal: 'paruro',
+      }),
+    )
+    await assertFails(
+      updateDoc(doc(cajero, 'whatsapp_fotos/wamid.lampa'), {
+        quitada: true,
       }),
     )
   })

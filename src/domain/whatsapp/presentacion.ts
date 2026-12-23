@@ -17,6 +17,7 @@ export function etiquetaMotivoLote(motivo: string): string {
   if (motivo === 'sucursal') return 'de otra sucursal'
   if (motivo === 'ya_procesada') return 'ya procesada'
   if (motivo === 'no_marcada_pago') return 'no marcada como pago'
+  if (motivo === 'quitada') return 'quitada del tablero'
   if (motivo === 'no_encontrada') return 'no encontrada'
   if (motivo === 'sin_medio') return 'sin imagen'
   if (motivo === 'sin_texto') return 'sin texto'

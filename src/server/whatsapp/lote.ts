@@ -90,10 +90,15 @@ export async function procesarLoteWhatsApp(
       salida.push({ fotoId, resultado: 'omitida', motivo: 'sucursal' })
       continue
     }
+    if (snap.get('quitada') === true) {
+      salida.push({ fotoId, resultado: 'omitida', motivo: 'quitada' })
+      continue
+    }
     if (
       !fotoEntraAlLote({
         estado: snap.get('estado'),
         procesada: snap.get('procesada'),
+        quitada: snap.get('quitada'),
       })
     ) {
       salida.push({

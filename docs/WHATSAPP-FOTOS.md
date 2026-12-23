@@ -54,9 +54,16 @@ Blaze. Si el bucket falla, los bytes van a `whatsapp_medios` en Firestore
 webhook. Solo administrador o jefe, y solo con emulador o `NODE_ENV` distinto
 de production. En producción no se muestra.
 
+## Quitar del tablero
+
+Cajero y administrador pueden quitar una foto que no está procesada. El
+servidor marca `quitada: true` y no borra el documento ni el medio. La foto
+deja de listarse y no entra al lote. Un segundo quite de la misma foto no
+falla. El jefe no puede quitar. El cajero solo quita fotos de su sucursal.
+
 ## Lote
 
-Solo fotos `es_pago` no procesadas. El servidor relee sucursal y estado.
+Solo fotos `es_pago` no procesadas y no quitadas. El servidor relee sucursal y estado.
 Reutiliza Gemini (`analizarImagenDePago`) o Vision. El cobro queda en
 `daily_payments` con `source: whatsapp`. La hora del cobro es la leída de la
 foto; si no se lee, la de recepción en Lima. Un segundo proceso no suma otro

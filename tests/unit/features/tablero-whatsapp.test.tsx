@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TableroWhatsApp } from '../../../src/features/whatsapp/tablero.tsx'
 import {
   cargadorWhatsAppDisponibleFn,
@@ -8,6 +8,7 @@ import {
   listarFotosWhatsAppFn,
   marcarFotoWhatsAppFn,
   procesarLoteWhatsAppFn,
+  quitarFotoWhatsAppFn,
 } from '../../../src/features/whatsapp/whatsapp.funciones.ts'
 import { leerSucursalDeCajaFn } from '../../../src/features/escaner/escaner.funciones.ts'
 
@@ -28,6 +29,7 @@ vi.mock('../../../src/features/whatsapp/whatsapp.funciones.ts', () => ({
   listarFotosWhatsAppFn: vi.fn(),
   marcarFotoWhatsAppFn: vi.fn(),
   procesarLoteWhatsAppFn: vi.fn(),
+  quitarFotoWhatsAppFn: vi.fn(),
   leerImagenFotoWhatsAppFn: vi.fn(),
   cargadorWhatsAppDisponibleFn: vi.fn(),
   cargarFotoInternaWhatsAppFn: vi.fn(),
@@ -44,6 +46,7 @@ vi.mock('../../../src/features/escaner/visor-comprobante.tsx', () => ({
 const listar = vi.mocked(listarFotosWhatsAppFn)
 const marcar = vi.mocked(marcarFotoWhatsAppFn)
 const procesar = vi.mocked(procesarLoteWhatsAppFn)
+const quitar = vi.mocked(quitarFotoWhatsAppFn)
 const leerImagen = vi.mocked(leerImagenFotoWhatsAppFn)
 const cargador = vi.mocked(cargadorWhatsAppDisponibleFn)
 const sucursal = vi.mocked(leerSucursalDeCajaFn)
@@ -68,11 +71,26 @@ function botonProcesar(): HTMLElement {
 }
 
 describe('TableroWhatsApp', () => {
+  beforeAll(() => {
+    if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
+      HTMLDialogElement.prototype.showModal = function (
+        this: HTMLDialogElement,
+      ) {
+        this.setAttribute('open', '')
+      }
+      HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open')
+        this.dispatchEvent(new Event('close'))
+      }
+    }
+  })
+
   beforeEach(() => {
     rolActual = 'cajero'
     listar.mockReset()
     marcar.mockReset()
     procesar.mockReset()
+    quitar.mockReset()
     leerImagen.mockReset()
     cargador.mockReset()
     sucursal.mockReset()
@@ -83,6 +101,7 @@ describe('TableroWhatsApp', () => {
       resultado: { mimeType: 'image/jpeg', base64: 'aaaa' },
     })
     marcar.mockResolvedValue({ ok: true, resultado: { status: 'ok' } })
+    quitar.mockResolvedValue({ ok: true, resultado: { status: 'ok' } })
   })
 
   it('mientras carga no muestra el vacío', async () => {
@@ -164,6 +183,9 @@ describe('TableroWhatsApp', () => {
       screen.queryByRole('button', { name: 'Es pago' }),
     ).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Incluir')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Quitar foto' }),
+    ).not.toBeInTheDocument()
   })
 
   it('el resultado del lote no muestra el id ni el motivo crudo', async () => {
@@ -244,5 +266,103 @@ describe('TableroWhatsApp', () => {
     expect(
       screen.getByRole('button', { name: 'Cargar fotos de prueba' }),
     ).toBeInTheDocument()
+  })
+
+  it('con una sola foto la X de la tarjeta pide confirmación y Cancelar no quita', async () => {
+    const usuario = userEvent.setup()
+    listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    const equis = screen.getByRole('button', { name: 'Quitar foto' })
+    expect(equis.closest('article')).toBeNull()
+    expect(equis.closest('section')).not.toBeNull()
+    await usuario.click(equis)
+    expect(
+      await screen.findByRole('heading', { name: '¿Quitar esta foto?' }),
+    ).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(quitar).not.toHaveBeenCalled()
+    expect(screen.getByText('Cliente Lampa')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: '¿Quitar esta foto?' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('cerrar el diálogo deja la foto y no llama al servidor', async () => {
+    const usuario = userEvent.setup()
+    listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    await usuario.click(screen.getByRole('button', { name: 'Quitar foto' }))
+    await screen.findByRole('heading', { name: '¿Quitar esta foto?' })
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(quitar).not.toHaveBeenCalled()
+    expect(screen.getByText('Cliente Lampa')).toBeInTheDocument()
+  })
+
+  it('con varias fotos cada una tiene su X y quitar la cotización deja el pago', async () => {
+    const usuario = userEvent.setup()
+    const cotiza = {
+      ...fotoPago,
+      id: 'wamid.cotiza',
+      estado: 'no_es_pago',
+      timestampUnix: 1_700_000_100,
+    }
+    const pago = { ...fotoPago, id: 'wamid.pago', timestampUnix: 1_700_000_000 }
+    listar.mockResolvedValue({ ok: true, resultado: [cotiza, pago] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    expect(
+      screen.queryByRole('button', { name: 'Quitar foto' }),
+    ).not.toBeInTheDocument()
+    const equis = screen.getAllByRole('button', { name: /Quitar foto de / })
+    expect(equis).toHaveLength(2)
+    expect(equis[0]?.closest('article')).not.toBeNull()
+    await usuario.click(equis[0]!)
+    await screen.findByRole('heading', { name: '¿Quitar esta foto?' })
+    listar.mockResolvedValue({ ok: true, resultado: [pago] })
+    await usuario.click(screen.getByRole('button', { name: 'Quitar' }))
+    await waitFor(() => {
+      expect(quitar).toHaveBeenCalledWith({ data: { fotoId: 'wamid.cotiza' } })
+    })
+    expect(await screen.findByText('Cliente Lampa')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Es pago' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'No es pago' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Es pago' })).toHaveLength(1)
+    expect(
+      screen.getByRole('button', { name: 'Quitar foto' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Quitar foto de / }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('quitar la última foto visible saca el grupo del cliente', async () => {
+    const usuario = userEvent.setup()
+    listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    await usuario.click(screen.getByRole('button', { name: 'Quitar foto' }))
+    listar.mockResolvedValue({ ok: true, resultado: [] })
+    await usuario.click(screen.getByRole('button', { name: 'Quitar' }))
+    expect(
+      await screen.findByText('Todavía no llegaron fotos de WhatsApp'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Cliente Lampa')).not.toBeInTheDocument()
+  })
+
+  it('el jefe no ve la X para quitar fotos', async () => {
+    rolActual = 'jefe'
+    listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    expect(
+      screen.queryByRole('button', { name: 'Quitar foto' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Quitar foto/ }),
+    ).not.toBeInTheDocument()
   })
 })

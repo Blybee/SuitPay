@@ -26,6 +26,11 @@ export type ResultadoDeLoteWhatsApp = (typeof RESULTADOS_DE_LOTE)[number]
 export function fotoEntraAlLote(entrada: {
   readonly estado: unknown
   readonly procesada: unknown
+  readonly quitada?: unknown
 }): boolean {
-  return entrada.estado === 'es_pago' && entrada.procesada !== true
+  return (
+    entrada.estado === 'es_pago' &&
+    entrada.procesada !== true &&
+    entrada.quitada !== true
+  )
 }

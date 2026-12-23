@@ -7,6 +7,7 @@ import {
   leerImagenFotoWhatsApp,
   listarFotosWhatsApp,
   marcarFotoWhatsApp,
+  quitarFotoWhatsApp,
 } from '../../server/whatsapp/tablero.ts'
 import { procesarLoteWhatsApp } from '../../server/whatsapp/lote.ts'
 import { cargarFotoInternaWhatsApp } from '../../server/whatsapp/cargador.ts'
@@ -100,6 +101,16 @@ export const marcarFotoWhatsAppFn = createServerFn({ method: 'POST' })
     envolver(async () => {
       const identidad = await identidadCaja()
       await marcarFotoWhatsApp(identidad, data.fotoId, data.estado)
+      return { status: 'ok' }
+    }),
+  )
+
+export const quitarFotoWhatsAppFn = createServerFn({ method: 'POST' })
+  .validator(z.object({ fotoId: z.string().trim().min(1).max(700) }))
+  .handler(async ({ data }) =>
+    envolver(async () => {
+      const identidad = await identidadCaja()
+      await quitarFotoWhatsApp(identidad, data.fotoId)
       return { status: 'ok' }
     }),
   )
