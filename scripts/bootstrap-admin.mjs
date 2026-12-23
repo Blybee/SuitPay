@@ -6,7 +6,7 @@
  *   $env:BOOTSTRAP_CORREO="admin@ejemplo.pe"
  *   $env:BOOTSTRAP_CONTRASENA="cambia-esto-ya"
  *   $env:BOOTSTRAP_NOMBRE="Administrador"
- *   $env:GOOGLE_CLOUD_PROJECT="blayblocklabs-antrax"
+ *   $env:GOOGLE_CLOUD_PROJECT="<project-id>"
  *   node scripts/bootstrap-admin.mjs
  *
  * Necesario una sola vez: sin un admin con claims, T084 no puede abrirse.
@@ -15,15 +15,12 @@
 import { initializeApp, getApps, applicationDefault } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { exigirProjectId } from './proyecto-firebase.mjs'
 
+const projectId = exigirProjectId()
 const correo = process.env.BOOTSTRAP_CORREO
 const contrasena = process.env.BOOTSTRAP_CONTRASENA
 const nombre = process.env.BOOTSTRAP_NOMBRE ?? 'Administrador'
-const projectId =
-  process.env.GOOGLE_CLOUD_PROJECT ??
-  process.env.GCLOUD_PROJECT ??
-  process.env.VITE_FIREBASE_PROJECT_ID ??
-  'blayblocklabs-antrax'
 
 if (!correo || !contrasena) {
   console.error(
