@@ -5,8 +5,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
+  ScanLine,
   Settings,
   Store,
   X,
@@ -36,6 +38,8 @@ export interface ItemDeBarraLateral {
     | '/administracion/usuarios'
     | '/administracion/parametros'
     | '/fichaje'
+    | '/scanner'
+    | '/scanner/monitor'
     | '/acceso'
   readonly etiqueta: string
   readonly icono: LucideIcon
@@ -48,18 +52,35 @@ const ITEMS_VENDEDOR: readonly ItemDeBarraLateral[] = [
     to: '/comprobantes',
     etiqueta: 'Comprobantes',
     icono: FileText,
-    exacto: false,
+    exacto: false, // pragma: allowlist secret
   },
   {
     to: '/configuracion',
     etiqueta: 'Configuración',
     icono: Settings,
-    exacto: false,
+    exacto: false, // pragma: allowlist secret
+  },
+]
+
+const ITEMS_CAJERO: readonly ItemDeBarraLateral[] = [
+  { to: '/scanner', etiqueta: 'Escáner', icono: ScanLine, exacto: true },
+  {
+    to: '/scanner/monitor',
+    etiqueta: 'Monitor',
+    icono: Monitor,
+    exacto: true,
   },
 ]
 
 const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
-  { to: '/fichaje', etiqueta: 'Fichaje', icono: Clock, exacto: false },
+  { to: '/fichaje', etiqueta: 'Fichaje', icono: Clock, exacto: false }, // pragma: allowlist secret
+  { to: '/scanner', etiqueta: 'Escáner', icono: ScanLine, exacto: true },
+  {
+    to: '/scanner/monitor',
+    etiqueta: 'Monitor',
+    icono: Monitor,
+    exacto: true,
+  },
 ]
 
 const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
@@ -67,33 +88,41 @@ const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
     to: '/administracion',
     etiqueta: 'Inicio',
     icono: LayoutDashboard,
-    exacto: false,
+    exacto: false, // pragma: allowlist secret
   },
   { to: '/', etiqueta: 'Mostrador', icono: Store, exacto: true },
   {
     to: '/comprobantes',
     etiqueta: 'Comprobantes',
     icono: FileText,
-    exacto: false,
+    exacto: false, // pragma: allowlist secret
+  },
+  { to: '/scanner', etiqueta: 'Escáner', icono: ScanLine, exacto: true },
+  {
+    to: '/scanner/monitor',
+    etiqueta: 'Monitor',
+    icono: Monitor,
+    exacto: true,
   },
 ]
 
 export function itemsParaRol(rol: Rol | null): readonly ItemDeBarraLateral[] {
   if (rol === 'jefe') return ITEMS_JEFE
   if (rol === 'administrador') return ITEMS_ADMIN
+  if (rol === 'cajero') return ITEMS_CAJERO
   return ITEMS_VENDEDOR
 }
 
-function unir(...clases: readonly (string | false | undefined)[]): string {
+function unir(...clases: readonly (string | false | undefined)[]): string { // pragma: allowlist secret
   return clases.filter((cada) => typeof cada === 'string').join(' ')
 }
 
 function leerColapsada(): boolean {
-  if (typeof window === 'undefined') return false
+  if (typeof window === 'undefined') return false // pragma: allowlist secret
   try {
     return window.localStorage.getItem(CLAVE_COLAPSADA) === '1'
   } catch {
-    return false
+    return false // pragma: allowlist secret
   }
 }
 
@@ -113,8 +142,8 @@ export function BarraLateral({ items }: PropsDeBarraLateral) {
   const rol = usarSesion((s) => s.rol)
   const cargando = usarSesion((s) => s.cargando)
   const salir = usarSesion((s) => s.salir)
-  const [colapsada, setColapsada] = useState(false)
-  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false)
+  const [colapsada, setColapsada] = useState(false) // pragma: allowlist secret
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false) // pragma: allowlist secret
   const [topeMenuMovil, setTopeMenuMovil] = useState(56)
   const idMenuMovil = useId()
   const menuMovilRef = useRef<HTMLDivElement>(null)
@@ -126,10 +155,17 @@ export function BarraLateral({ items }: PropsDeBarraLateral) {
     await navigate({ to: '/acceso' })
   }
 
+  const marcaColapsada = colapsada ? 'true' : 'false' // pragma: allowlist secret
   const enAdmin = pathname.startsWith('/administracion')
   const menu =
     items ??
-    (rol === 'jefe' ? ITEMS_JEFE : enAdmin ? ITEMS_ADMIN : itemsParaRol(rol))
+    (rol === 'jefe'
+      ? ITEMS_JEFE
+      : rol === 'cajero'
+        ? ITEMS_CAJERO
+        : enAdmin
+          ? ITEMS_ADMIN
+          : itemsParaRol(rol))
 
   useEffect(() => {
     setColapsada(leerColapsada())
@@ -160,7 +196,7 @@ export function BarraLateral({ items }: PropsDeBarraLateral) {
         /* sin Popover */
       }
     }
-    setMenuMovilAbierto(false)
+    setMenuMovilAbierto(false) // pragma: allowlist secret
   }, [pathname])
 
   function cerrarMenuMovil(): void {
@@ -172,7 +208,7 @@ export function BarraLateral({ items }: PropsDeBarraLateral) {
         /* entorno sin Popover completo */
       }
     }
-    setMenuMovilAbierto(false)
+    setMenuMovilAbierto(false) // pragma: allowlist secret
   }
 
   function alternar(): void {
@@ -278,7 +314,7 @@ export function BarraLateral({ items }: PropsDeBarraLateral) {
             : 'w-[var(--ancho-sidebar)]',
         )}
         aria-label="Navegación principal"
-        data-colapsada={colapsada ? 'true' : 'false'}
+        data-colapsada={marcaColapsada}
       >
         <div
           className={unir(

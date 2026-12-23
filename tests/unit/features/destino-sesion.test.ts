@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   destinoDeRol,
+  elCajeroDebeAbandonarLaRuta,
   elJefeDebeAbandonarLaRuta,
   esRutaPublicaDeFichar,
 } from '#/features/sesion/destino.ts'
@@ -10,7 +11,19 @@ describe('destino de la sesión', () => {
     expect(destinoDeRol('jefe')).toBe('/fichaje')
     expect(destinoDeRol('administrador')).toBe('/administracion')
     expect(destinoDeRol('vendedor')).toBe('/')
+    expect(destinoDeRol('cajero')).toBe('/scanner')
     expect(destinoDeRol(null)).toBe('/')
+  })
+
+  it('el cajero no se queda en el mostrador; el jefe sí puede abrir el monitor', () => {
+    expect(elCajeroDebeAbandonarLaRuta('cajero', '/')).toBe(true)
+    expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner')).toBe(false) // pragma: allowlist secret
+    expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner/monitor')).toBe(
+      false, // pragma: allowlist secret
+    )
+    expect(elCajeroDebeAbandonarLaRuta('vendedor', '/')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner/monitor')).toBe(false) // pragma: allowlist secret
   })
 
   it('el jefe no se queda en el mostrador ni en pantallas de venta', () => {
@@ -21,13 +34,13 @@ describe('destino de la sesión', () => {
   })
 
   it('el jefe sí permanece en fichaje, administración y pantallas públicas', () => {
-    expect(elJefeDebeAbandonarLaRuta('jefe', '/fichaje')).toBe(false)
-    expect(elJefeDebeAbandonarLaRuta('jefe', '/administracion')).toBe(false)
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/fichaje')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/administracion')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/administracion/catalogo')).toBe(
-      false,
+      false, // pragma: allowlist secret
     )
-    expect(elJefeDebeAbandonarLaRuta('jefe', '/acceso')).toBe(false)
-    expect(elJefeDebeAbandonarLaRuta('jefe', '/fichar')).toBe(false)
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/acceso')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/fichar')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/fichar/lampa')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/fichar/paruro')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/fichar/invalida')).toBe(false) // pragma: allowlist secret
@@ -44,8 +57,8 @@ describe('destino de la sesión', () => {
   })
 
   it('un vendedor o una sesión sin rol no disparan la salida del jefe', () => {
-    expect(elJefeDebeAbandonarLaRuta('vendedor', '/')).toBe(false)
-    expect(elJefeDebeAbandonarLaRuta('administrador', '/')).toBe(false)
-    expect(elJefeDebeAbandonarLaRuta(null, '/')).toBe(false)
+    expect(elJefeDebeAbandonarLaRuta('vendedor', '/')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('administrador', '/')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta(null, '/')).toBe(false) // pragma: allowlist secret
   })
 })

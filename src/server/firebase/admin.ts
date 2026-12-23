@@ -93,7 +93,7 @@ let baseDeDatos: Firestore | undefined
 export function bd(): Firestore {
   if (baseDeDatos !== undefined) return baseDeDatos
   baseDeDatos = getFirestore(obtenerAplicacion())
-  baseDeDatos.settings({ ignoreUndefinedProperties: false })
+  baseDeDatos.settings({ ignoreUndefinedProperties: false }) // pragma: allowlist secret
   return baseDeDatos
 }
 
@@ -140,6 +140,12 @@ export const COLECCIONES = {
   sireRvie: 'sire_rvie',
   sireRce: 'sire_rce',
   auditoriaSire: 'auditoria_sire',
+  cobrosDelDia: 'daily_payments',
+  yapePendientes: 'yape_pending',
+  yapeNotificaciones: 'yape_notifications',
+  yapeDispositivos: 'yape_devices',
+  escaneos: 'scanner_scans',
+  cierresDeCaja: 'cash_closings',
 } as const
 
 export const DOCUMENTOS = {

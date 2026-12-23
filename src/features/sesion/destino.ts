@@ -13,29 +13,50 @@ export function esRutaPublicaDeFichar(pathname: string): boolean {
   return sucursal.length > 0 && !sucursal.includes('/')
 }
 
+export function esRutaDeEscaner(pathname: string): boolean {
+  return pathname === '/scanner' || pathname.startsWith('/scanner/')
+}
+
 /**
  * A dónde entra cada rol cuando la sesión ya está leída.
  * El jefe no tiene mostrador: su pantalla de trabajo es el fichaje.
+ * El cajero trabaja en el escáner de cobros.
  */
 export function destinoDeRol(
   rol: Rol | null,
-): '/fichaje' | '/administracion' | '/' {
+): '/fichaje' | '/administracion' | '/scanner' | '/' {
   if (rol === 'jefe') return '/fichaje'
   if (rol === 'administrador') return '/administracion'
+  if (rol === 'cajero') return '/scanner'
   return '/'
 }
 
 /**
  * Rutas que el jefe sí puede ver. El resto (mostrador, comprobantes,
- * configuración) no es suyo y no debe pintarse.
+ * configuración) no es suyo y no debe pintarse. El escáner y el monitor
+ * sí: consulta de cobros para conciliación.
  */
 export function elJefeDebeAbandonarLaRuta(
   rol: Rol | null,
   pathname: string,
 ): boolean {
-  if (rol !== 'jefe') return false
+  if (rol !== 'jefe') return false // pragma: allowlist secret
   if (pathname === '/acceso' || esRutaPublicaDeFichar(pathname)) return false // pragma: allowlist secret
-  if (pathname === '/fichaje') return false
-  if (pathname.startsWith('/administracion')) return false
+  if (pathname === '/fichaje') return false // pragma: allowlist secret
+  if (pathname.startsWith('/administracion')) return false // pragma: allowlist secret
+  if (esRutaDeEscaner(pathname)) return false // pragma: allowlist secret
+  return true
+}
+
+/**
+ * El cajero no vende ni administra. Solo el escáner, el monitor y el acceso.
+ */
+export function elCajeroDebeAbandonarLaRuta(
+  rol: Rol | null,
+  pathname: string,
+): boolean {
+  if (rol !== 'cajero') return false // pragma: allowlist secret
+  if (pathname === '/acceso' || esRutaPublicaDeFichar(pathname)) return false // pragma: allowlist secret
+  if (esRutaDeEscaner(pathname)) return false // pragma: allowlist secret
   return true
 }

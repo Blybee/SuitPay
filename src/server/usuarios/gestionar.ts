@@ -2,6 +2,8 @@ import { auth, bd, COLECCIONES } from '../firebase/admin.ts'
 import { fallar } from '../errores.ts'
 import { ROLES } from '../auth/verificar.ts'
 import type { Rol } from '../auth/verificar.ts'
+import { esSucursalDeCaja } from '../../domain/escaner/sucursal.ts'
+import type { SucursalDeCaja } from '../../domain/escaner/sucursal.ts'
 
 /**
  * Gestión de usuarios y reivindicaciones (T084 / FR-005).
@@ -18,6 +20,7 @@ export interface UsuarioListado {
   readonly rol: Rol
   readonly activo: boolean
   readonly seriesAsignadas: readonly string[]
+  readonly sucursal: SucursalDeCaja | null
 }
 
 export interface AltaDeUsuario {
@@ -25,6 +28,7 @@ export interface AltaDeUsuario {
   readonly contrasena: string
   readonly nombre: string
   readonly rol: Rol
+  readonly sucursal?: SucursalDeCaja
 }
 
 export interface CambioDeUsuario {
@@ -33,6 +37,20 @@ export interface CambioDeUsuario {
   readonly rol?: Rol
   readonly activo?: boolean
   readonly contrasena?: string
+  readonly sucursal?: SucursalDeCaja | null
+}
+
+function sucursalDeFicha(valor: unknown): SucursalDeCaja | null {
+  return esSucursalDeCaja(valor) ? valor : null
+}
+
+function exigirSucursalSiCajero(
+  rol: Rol,
+  sucursal: SucursalDeCaja | null,
+): void {
+  if (rol === 'cajero' && sucursal === null) {
+    fallar('peticion_invalida', { campo: 'sucursal' })
+  }
 }
 
 function esRol(valor: unknown): valor is Rol {
@@ -63,6 +81,7 @@ export async function listarUsuarios(): Promise<readonly UsuarioListado[]> {
             (cada): cada is string => typeof cada === 'string',
           )
         : [],
+      sucursal: sucursalDeFicha(datos['sucursal']),
     }
   })
 }
@@ -72,6 +91,11 @@ export async function crearUsuario(alta: AltaDeUsuario): Promise<UsuarioListado>
   if (alta.contrasena.length < 8) {
     fallar('peticion_invalida', { campo: 'contrasena' })
   }
+  const sucursal = alta.sucursal ?? null
+  if (alta.sucursal !== undefined && !esSucursalDeCaja(alta.sucursal)) {
+    fallar('peticion_invalida', { campo: 'sucursal' })
+  }
+  exigirSucursalSiCajero(alta.rol, sucursal)
 
   const creado = await auth().createUser({
     email: alta.correo.trim(),
@@ -88,6 +112,7 @@ export async function crearUsuario(alta: AltaDeUsuario): Promise<UsuarioListado>
     rol: alta.rol,
     activo: true,
     seriesAsignadas: [],
+    sucursal,
   }
 
   await bd().collection(COLECCIONES.usuarios).doc(creado.uid).set({
@@ -96,6 +121,7 @@ export async function crearUsuario(alta: AltaDeUsuario): Promise<UsuarioListado>
     rol: ficha.rol,
     activo: true,
     seriesAsignadas: [],
+    ...(sucursal !== null ? { sucursal } : {}),
   })
 
   return ficha
@@ -117,6 +143,16 @@ export async function actualizarUsuario(
   const nombre =
     cambio.nombre?.trim() ??
     (typeof datos['nombre'] === 'string' ? datos['nombre'] : '')
+  const sucursal =
+    cambio.sucursal === undefined
+      ? sucursalDeFicha(datos['sucursal'])
+      : cambio.sucursal
+  if (cambio.sucursal !== undefined && cambio.sucursal !== null) {
+    if (!esSucursalDeCaja(cambio.sucursal)) {
+      fallar('peticion_invalida', { campo: 'sucursal' })
+    }
+  }
+  exigirSucursalSiCajero(rol, sucursal)
 
   if (cambio.rol !== undefined || cambio.activo !== undefined) {
     await fijarClaims(cambio.uid, rol, activo)
@@ -146,6 +182,7 @@ export async function actualizarUsuario(
       seriesAsignadas: Array.isArray(datos['seriesAsignadas'])
         ? datos['seriesAsignadas']
         : [],
+      sucursal,
     },
     { merge: true },
   )
@@ -161,5 +198,6 @@ export async function actualizarUsuario(
           (cada): cada is string => typeof cada === 'string',
         )
       : [],
+    sucursal,
   }
 }

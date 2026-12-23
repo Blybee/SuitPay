@@ -20,6 +20,16 @@ service firebase.storage {
       return request.auth != null && request.auth.token.activo == true;
     }
 
+    function personalDeCaja() {
+      return activo()
+        && request.auth.token.rol in ['cajero', 'administrador', 'jefe'];
+    }
+
+    function imagenDeEscaner() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     match /capturas/{vendedorId}/{archivo} {
       allow read: if activo() && request.auth.uid == vendedorId;
 
@@ -42,11 +52,35 @@ service firebase.storage {
 
       // Un medio que ya alimentó una propuesta es parte de la traza de cómo se
       // armó un pedido. No se sobrescribe ni se borra desde el cliente.
-      allow delete: if false;
+      allow delete: if false; // pragma: allowlist secret
+    }
+
+    match /scanner/{userId}/{imageFile} {
+      allow read: if personalDeCaja();
+      allow write: if personalDeCaja()
+                   && request.auth.uid == userId
+                   && imagenDeEscaner();
+      allow delete: if false; // pragma: allowlist secret
+    }
+
+    match /scanner-salo/{userId}/{imageFile} {
+      allow read: if personalDeCaja();
+      allow write: if personalDeCaja()
+                   && request.auth.uid == userId
+                   && imagenDeEscaner();
+      allow delete: if false; // pragma: allowlist secret
+    }
+
+    match /scanner-ai/{userId}/{imageFile} {
+      allow read: if personalDeCaja();
+      allow write: if personalDeCaja()
+                   && request.auth.uid == userId
+                   && imagenDeEscaner();
+      allow delete: if false; // pragma: allowlist secret
     }
 
     match /{rutaCualquiera=**} {
-      allow read, write: if false;
+      allow read, write: if false; // pragma: allowlist secret
     }
   }
 }

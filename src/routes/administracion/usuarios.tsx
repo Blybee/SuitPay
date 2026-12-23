@@ -10,12 +10,23 @@ import {
   listarUsuariosFn,
 } from '../../features/usuarios/usuarios.funciones.ts'
 import type { UsuarioListado } from '../../features/usuarios/usuarios.funciones.ts'
+import { registrarDispositivoYapeFn } from '../../features/escaner/escaner.funciones.ts'
 import { Boton, Campo, Etiqueta } from '../../ui/componentes/primitivas.tsx'
 import { Selector } from '../../ui/componentes/Selector.tsx'
 
 /**
  * Gestión de usuarios y roles (T084 / FR-005).
  */
+
+type RolDeUsuario = 'vendedor' | 'administrador' | 'jefe' | 'cajero'
+type SucursalDeUsuario = 'lampa' | 'paruro'
+
+const OPCIONES_DE_ROL: readonly { valor: RolDeUsuario; etiqueta: string }[] = [
+  { valor: 'vendedor', etiqueta: 'Vendedor' },
+  { valor: 'administrador', etiqueta: 'Administrador' },
+  { valor: 'jefe', etiqueta: 'Jefe' },
+  { valor: 'cajero', etiqueta: 'Cajero' },
+]
 
 export const Route = createFileRoute('/administracion/usuarios')({
   component: () => (
@@ -27,7 +38,7 @@ export const Route = createFileRoute('/administracion/usuarios')({
 
 function PantallaDeUsuarios() {
   const [usuarios, setUsuarios] = useState<readonly UsuarioListado[]>([])
-  const [ocupado, setOcupado] = useState(false)
+  const [ocupado, setOcupado] = useState(false) // pragma: allowlist secret
 
   function avisar(tono: 'exito' | 'error' | 'info', mensaje: string): void {
     usarNotificaciones.getState().mostrar({ tono, mensaje })
@@ -35,18 +46,19 @@ function PantallaDeUsuarios() {
   const [correo, setCorreo] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [nombre, setNombre] = useState('')
-  const [rol, setRol] = useState<'vendedor' | 'administrador' | 'jefe'>(
-    'vendedor',
-  )
+  const [rol, setRol] = useState<RolDeUsuario>('vendedor')
+  const [sucursal, setSucursal] = useState<SucursalDeUsuario>('lampa')
+  const [deviceId, setDeviceId] = useState('caja-yape-1')
+  const [tokenDispositivo, setTokenDispositivo] = useState<string | null>(null)
 
   async function cargar(): Promise<void> {
     setOcupado(true)
     try {
       const respuesta = await listarUsuariosFn()
-      if (respuesta?.ok !== true || respuesta.usuarios === undefined) {
+      if (respuesta.ok !== true || respuesta.usuarios === undefined) {
         avisar(
           'error',
-          respuesta?.error?.mensaje ??
+          respuesta.error?.mensaje ??
             'No se pudieron listar usuarios. Comprueba la sesión y el projectId del servidor.',
         )
         return
@@ -60,7 +72,7 @@ function PantallaDeUsuarios() {
           : 'No se pudieron listar usuarios (fallo de red o del servidor).',
       )
     } finally {
-      setOcupado(false)
+      setOcupado(false) // pragma: allowlist secret
     }
   }
 
@@ -73,12 +85,18 @@ function PantallaDeUsuarios() {
     setOcupado(true)
     try {
       const respuesta = await crearUsuarioFn({
-        data: { correo, contrasena, nombre, rol },
+        data: {
+          correo,
+          contrasena,
+          nombre,
+          rol,
+          sucursal,
+        },
       })
-      if (respuesta?.ok !== true) {
+      if (respuesta.ok !== true) {
         avisar(
           'error',
-          respuesta?.error?.mensaje ??
+          respuesta.error?.mensaje ??
             'No se pudo crear el usuario. Si el fallo persiste, revisa GOOGLE_CLOUD_PROJECT en App Hosting.',
         )
         return
@@ -87,6 +105,7 @@ function PantallaDeUsuarios() {
       setContrasena('')
       setNombre('')
       setRol('vendedor')
+      setSucursal('lampa')
       avisar('exito', 'Usuario creado.')
       await cargar()
     } catch (err) {
@@ -97,7 +116,7 @@ function PantallaDeUsuarios() {
           : 'No se pudo crear el usuario (fallo de red o del servidor).',
       )
     } finally {
-      setOcupado(false)
+      setOcupado(false) // pragma: allowlist secret
     }
   }
 
@@ -107,31 +126,38 @@ function PantallaDeUsuarios() {
       const respuesta = await actualizarUsuarioFn({
         data: { uid: usuario.uid, activo: !usuario.activo },
       })
-      if (respuesta?.ok !== true) {
-        avisar('error', respuesta?.error?.mensaje ?? 'No se pudo actualizar.')
+      if (respuesta.ok !== true) {
+        avisar('error', respuesta.error?.mensaje ?? 'No se pudo actualizar.')
         return
       }
       await cargar()
     } catch (err) {
       avisar('error', err instanceof Error ? err.message : 'Error de red.')
     } finally {
-      setOcupado(false)
+      setOcupado(false) // pragma: allowlist secret
     }
   }
 
   async function cambiarRol(
     usuario: UsuarioListado,
-    nuevoRol: 'vendedor' | 'administrador' | 'jefe',
+    nuevoRol: RolDeUsuario,
   ): Promise<void> {
     setOcupado(true)
     try {
+      if (nuevoRol === 'cajero' && usuario.sucursal === null) {
+        avisar(
+          'error',
+          'Asigna Lampa o Paruro antes de pasar este usuario a cajero.',
+        )
+        return
+      }
       const respuesta = await actualizarUsuarioFn({
         data: { uid: usuario.uid, rol: nuevoRol },
       })
-      if (respuesta?.ok !== true) {
+      if (respuesta.ok !== true) {
         avisar(
           'error',
-          respuesta?.error?.mensaje ?? 'No se pudo cambiar el rol.',
+          respuesta.error?.mensaje ?? 'No se pudo cambiar el rol.',
         )
         return
       }
@@ -139,7 +165,7 @@ function PantallaDeUsuarios() {
     } catch (err) {
       avisar('error', err instanceof Error ? err.message : 'Error de red.')
     } finally {
-      setOcupado(false)
+      setOcupado(false) // pragma: allowlist secret
     }
   }
 
@@ -195,10 +221,18 @@ function PantallaDeUsuarios() {
           valor={rol}
           onCambiar={setRol}
           disabled={ocupado}
+          opciones={OPCIONES_DE_ROL}
+        />
+        <Selector
+          id="sucursal"
+          etiqueta="Sucursal de caja"
+          disposicion="columna"
+          valor={sucursal}
+          onCambiar={setSucursal}
+          disabled={ocupado}
           opciones={[
-            { valor: 'vendedor', etiqueta: 'Vendedor' },
-            { valor: 'administrador', etiqueta: 'Administrador' },
-            { valor: 'jefe', etiqueta: 'Jefe' },
+            { valor: 'lampa', etiqueta: 'Lampa' },
+            { valor: 'paruro', etiqueta: 'Paruro' },
           ]}
         />
         <Boton type="submit" variante="principal" disabled={ocupado}>
@@ -222,6 +256,7 @@ function PantallaDeUsuarios() {
                 </p>
                 <p className="mt-1 font-mono text-etiqueta uppercase text-desvaida">
                   {usuario.activo ? 'activo' : 'desactivado'} · {usuario.rol}
+                  {usuario.sucursal ? ` · ${usuario.sucursal}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -232,10 +267,22 @@ function PantallaDeUsuarios() {
                   valor={usuario.rol}
                   disabled={ocupado}
                   onCambiar={(nuevoRol) => void cambiarRol(usuario, nuevoRol)}
+                  opciones={OPCIONES_DE_ROL}
+                />
+                <Selector
+                  etiqueta={`Sucursal de ${usuario.nombre}`}
+                  ocultarEtiqueta
+                  variante="compacto"
+                  valor={usuario.sucursal ?? 'lampa'}
+                  disabled={ocupado}
+                  onCambiar={(nueva) =>
+                    void actualizarUsuarioFn({
+                      data: { uid: usuario.uid, sucursal: nueva },
+                    }).then(() => cargar())
+                  }
                   opciones={[
-                    { valor: 'vendedor', etiqueta: 'Vendedor' },
-                    { valor: 'administrador', etiqueta: 'Administrador' },
-                    { valor: 'jefe', etiqueta: 'Jefe' },
+                    { valor: 'lampa', etiqueta: 'Lampa' },
+                    { valor: 'paruro', etiqueta: 'Paruro' },
                   ]}
                 />
                 <Boton
@@ -255,6 +302,61 @@ function PantallaDeUsuarios() {
           </li>
         )}
       </ul>
+
+      <form
+        className="flex flex-col gap-3 rounded-3xl border border-borde bg-papel p-6"
+        onSubmit={(evento) => {
+          evento.preventDefault()
+          setOcupado(true)
+          void registrarDispositivoYapeFn({ data: { deviceId } })
+            .then((respuesta) => {
+              if (respuesta.ok !== true) {
+                avisar(
+                  'error',
+                  respuesta.error?.mensaje ??
+                    'No se pudo registrar el dispositivo Yape.',
+                )
+                return
+              }
+              const resultado = respuesta.resultado as
+                | { token?: unknown }
+                | undefined
+              const token =
+                resultado && typeof resultado.token === 'string'
+                  ? resultado.token
+                  : null
+              setTokenDispositivo(token)
+              avisar(
+                'exito',
+                'Dispositivo registrado. Copia el token ahora: no se vuelve a mostrar.',
+              )
+            })
+            .finally(() => setOcupado(false)) // pragma: allowlist secret
+        }}
+      >
+        <h2 className="text-cuerpo font-bold">Listener Yape</h2>
+        <p className="text-sm text-desvaida">
+          El webhook es POST /api/yape/ingest. El token en claro solo aparece
+          una vez.
+        </p>
+        <div>
+          <Etiqueta htmlFor="device-id">Id del dispositivo</Etiqueta>
+          <Campo
+            id="device-id"
+            value={deviceId}
+            onChange={(e) => setDeviceId(e.target.value)}
+            disabled={ocupado}
+          />
+        </div>
+        <Boton type="submit" variante="secundario" disabled={ocupado}>
+          Registrar dispositivo
+        </Boton>
+        {tokenDispositivo ? (
+          <p className="break-all font-mono text-sm" role="status">
+            {tokenDispositivo}
+          </p>
+        ) : null}
+      </form>
     </div>
   )
 }

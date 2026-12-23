@@ -138,7 +138,9 @@ function Mostrador() {
 
         {vista === 'publica' ? (
           <Outlet />
-        ) : vista === 'cargando' || vista === 'esperando-fichaje' ? (
+        ) : vista === 'cargando' ||
+          vista === 'esperando-fichaje' ||
+          vista === 'esperando-escaner' ? (
           <ComprobandoSesion className="min-h-0 flex-1" />
         ) : vista === 'ir-a-acceso' ? (
           <Navigate to="/acceso" replace />
@@ -146,6 +148,11 @@ function Mostrador() {
           <>
             <ComprobandoSesion className="min-h-0 flex-1" />
             <Navigate to="/fichaje" replace />
+          </>
+        ) : vista === 'ir-a-escaner' ? (
+          <>
+            <ComprobandoSesion className="min-h-0 flex-1" />
+            <Navigate to="/scanner" replace />
           </>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">

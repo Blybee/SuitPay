@@ -2,6 +2,7 @@ import { Navigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { usarSesion } from './almacen.ts'
 import type { Rol } from './almacen.ts'
+import { destinoDeRol } from './destino.ts'
 import { ComprobandoSesion } from './ComprobandoSesion.tsx'
 
 /**
@@ -43,7 +44,7 @@ export function GuardaSesion({
   }
 
   if (roles !== undefined && !roles.includes(rol)) {
-    return <Navigate to="/" />
+    return <Navigate to={destinoDeRol(rol)} />
   }
 
   return children
