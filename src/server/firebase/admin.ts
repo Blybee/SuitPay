@@ -146,6 +146,9 @@ export const COLECCIONES = {
   yapeDispositivos: 'yape_devices',
   escaneos: 'scanner_scans',
   cierresDeCaja: 'cash_closings',
+  whatsappNumeros: 'whatsapp_numeros',
+  whatsappFotos: 'whatsapp_fotos',
+  whatsappMedios: 'whatsapp_medios',
 } as const
 
 export const DOCUMENTOS = {

@@ -100,6 +100,14 @@
       ]
     },
     {
+      "collectionGroup": "whatsapp_fotos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sucursal", "order": "ASCENDING" },
+        { "fieldPath": "timestampUnix", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "yape_notifications",
       "queryScope": "COLLECTION",
       "fields": [

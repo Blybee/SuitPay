@@ -79,6 +79,23 @@ service firebase.storage {
       allow delete: if false; // pragma: allowlist secret
     }
 
+    function sucursalDeFicha() {
+      return firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.sucursal;
+    }
+
+    match /whatsapp/{carpeta}/{archivo} {
+      allow read: if personalDeCaja()
+                  && (
+                    request.auth.token.rol in ['administrador', 'jefe']
+                    || (
+                      request.auth.token.rol == 'cajero'
+                      && carpeta == sucursalDeFicha()
+                      && carpeta in ['lampa', 'paruro']
+                    )
+                  );
+      allow write, delete: if false; // pragma: allowlist secret
+    }
+
     match /{rutaCualquiera=**} {
       allow read, write: if false; // pragma: allowlist secret
     }
