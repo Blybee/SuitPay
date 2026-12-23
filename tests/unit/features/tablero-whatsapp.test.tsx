@@ -60,7 +60,9 @@ const fotoPago = {
 }
 
 function botonProcesar(): HTMLElement {
-  const botones = screen.getAllByRole('button', { name: /Procesar \d+ pagos/ })
+  const botones = screen.getAllByRole('button', {
+    name: /Procesar( \d+ pagos?)?/,
+  })
   const activo = botones.find((boton) => !(boton as HTMLButtonElement).disabled)
   return activo ?? botones[0]!
 }
@@ -95,12 +97,24 @@ describe('TableroWhatsApp', () => {
     render(<TableroWhatsApp />)
     expect(await screen.findByText('Cargando fotos…')).toBeInTheDocument()
     expect(
+      screen.getAllByRole('button', { name: 'Procesar pagos' })[0],
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Procesar 0 pagos' }),
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByText('Todavía no llegaron fotos de WhatsApp'),
     ).not.toBeInTheDocument()
     resolver({ ok: true, resultado: [] })
     expect(
       await screen.findByText('Todavía no llegaron fotos de WhatsApp'),
     ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: 'Procesar pagos' })[0],
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Procesar 0 pagos' }),
+    ).not.toBeInTheDocument()
   })
 
   it('si la lectura falla muestra Reintentar y no el vacío', async () => {
@@ -113,6 +127,12 @@ describe('TableroWhatsApp', () => {
       screen.getByRole('button', { name: 'Reintentar' }),
     ).toBeInTheDocument()
     expect(
+      screen.getAllByRole('button', { name: 'Procesar pagos' })[0],
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Procesar 0 pagos' }),
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByText('Todavía no llegaron fotos de WhatsApp'),
     ).not.toBeInTheDocument()
   })
@@ -122,10 +142,14 @@ describe('TableroWhatsApp', () => {
     listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
     render(<TableroWhatsApp />)
     expect(await screen.findByText('Cliente Lampa')).toBeInTheDocument()
-    const apagado = screen.getAllByRole('button', { name: 'Procesar 0 pagos' })
+    const apagado = screen.getAllByRole('button', { name: 'Procesar pagos' })
     expect(apagado[0]).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Procesar 0 pagos' }),
+    ).not.toBeInTheDocument()
     await usuario.click(screen.getByLabelText('Incluir'))
-    expect(botonProcesar()).toHaveTextContent('Procesar 1 pagos')
+    expect(botonProcesar()).toHaveTextContent('Procesar 1 pago')
+    expect(botonProcesar()).not.toHaveTextContent('Procesar 1 pagos')
     expect(botonProcesar()).not.toBeDisabled()
   })
 
@@ -178,6 +202,29 @@ describe('TableroWhatsApp', () => {
     expect(rejilla).not.toBeNull()
     expect(rejilla?.className).not.toMatch(/(?:^|\s)md:grid-cols-2(?:\s|$)/)
     expect(rejilla?.className).toMatch(/(?:^|\s)lg:grid-cols-2(?:\s|$)/)
+    expect(rejilla?.className).toMatch(/(?:^|\s)xl:grid-cols-3(?:\s|$)/)
+  })
+
+  it('con dos fotos el botón vuelve al plural', async () => {
+    const usuario = userEvent.setup()
+    listar.mockResolvedValue({
+      ok: true,
+      resultado: [
+        fotoPago,
+        {
+          ...fotoPago,
+          id: 'wamid.demo-lampa-2',
+          nombrePerfil: 'Cliente Lampa 2',
+          telefono: '51900000004',
+        },
+      ],
+    })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa 2')
+    const casillas = screen.getAllByLabelText('Incluir')
+    await usuario.click(casillas[0]!)
+    await usuario.click(casillas[1]!)
+    expect(botonProcesar()).toHaveTextContent('Procesar 2 pagos')
   })
 
   it('el jefe sin fotos de un filtro no ve el texto del cajero', async () => {

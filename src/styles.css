@@ -311,11 +311,24 @@
   pointer-events: auto;
 }
 
-/* En el tablero de WhatsApp a teléfono, el aviso baja debajo del título. */
+/*
+ * En el tablero de WhatsApp el aviso baja debajo de la cabecera
+ * (título, sucursal y Procesar). Sileo fija su section a top: 0.
+ */
+html[data-tablero-whatsapp] .suitpay-toast-layer,
+html[data-tablero-whatsapp] .suitpay-toast-layer section {
+  top: 5.75rem;
+}
+
+/*
+ * A teléfono el aviso va encima de Procesar, debajo del nombre y teléfono
+ * del primer cliente, sin tapar ese botón.
+ */
 @media (max-width: 639px) {
   html[data-tablero-whatsapp] .suitpay-toast-layer,
   html[data-tablero-whatsapp] .suitpay-toast-layer section {
-    top: 8rem;
+    top: auto;
+    bottom: 5.25rem;
   }
 }
 

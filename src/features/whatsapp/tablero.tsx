@@ -6,6 +6,7 @@ import { VisorDeComprobante } from '../escaner/visor-comprobante.tsx'
 import { leerSucursalDeCajaFn } from '../escaner/escaner.funciones.ts'
 import type { EstadoDeFotoWhatsApp } from '../../domain/whatsapp/estados.ts'
 import {
+  etiquetaProcesar,
   lineaResultadoLote,
   tituloClienteFoto,
 } from '../../domain/whatsapp/presentacion.ts'
@@ -102,10 +103,6 @@ function leerFotos(resultado: unknown): FotoVista[] {
     })
   }
   return fotos
-}
-
-function etiquetaProcesar(n: number): string {
-  return `Procesar ${n} pagos`
 }
 
 export function TableroWhatsApp() {
@@ -349,7 +346,7 @@ export function TableroWhatsApp() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 overflow-x-hidden px-4 py-4 pb-24 md:pb-4">
-      <div className="flex items-center gap-3">
+      <div data-cabecera-whatsapp="" className="flex items-center gap-3">
         <h1 className="mr-auto min-w-0 text-cabecera font-bold text-tinta">
           Fotos de WhatsApp
         </h1>
@@ -440,7 +437,7 @@ export function TableroWhatsApp() {
           data-rejilla-fotos=""
           className={
             puedeMarcar
-              ? 'grid grid-cols-1 gap-3 lg:grid-cols-2'
+              ? 'grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3'
               : 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3'
           }
         >
@@ -498,10 +495,13 @@ export function TableroWhatsApp() {
                             </span>
                           )}
                         </button>
-                        <p className="mt-1 text-xs text-desvaida">
-                          {horaLima(foto.timestampUnix)} ·{' '}
-                          {etiquetaEstado(foto.estado)}
-                          {foto.procesada ? ' · procesada' : ''}
+                        <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-xs text-desvaida">
+                          <span>{horaLima(foto.timestampUnix)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="whitespace-nowrap">
+                            {etiquetaEstado(foto.estado)}
+                            {foto.procesada ? ' · procesada' : ''}
+                          </span>
                         </p>
                         {puedeMarcar && !foto.procesada ? (
                           <div className="mt-1 flex flex-wrap items-center gap-1">

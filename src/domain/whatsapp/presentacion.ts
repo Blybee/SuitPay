@@ -63,3 +63,10 @@ export function tituloClienteFoto(nombrePerfil: string): string {
   const nombre = nombrePerfil.trim()
   return nombre === '' ? 'Sin nombre' : nombre
 }
+
+/** Sin selección no lleva número. Una foto va en singular. */
+export function etiquetaProcesar(n: number): string {
+  if (n <= 0) return 'Procesar pagos'
+  if (n === 1) return 'Procesar 1 pago'
+  return `Procesar ${n} pagos`
+}

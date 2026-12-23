@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { limaTimeHm } from '../../../src/domain/escaner/fecha-lima.ts'
 import {
+  etiquetaProcesar,
   horaPagoORecepcion,
   lineaResultadoLote,
   tituloClienteFoto,
@@ -44,5 +45,13 @@ describe('presentación del tablero de WhatsApp', () => {
   it('sin nombre de perfil el título es Sin nombre', () => {
     expect(tituloClienteFoto('')).toBe('Sin nombre')
     expect(tituloClienteFoto('Cliente Lampa')).toBe('Cliente Lampa')
+  })
+
+  it('con una foto el botón dice pago en singular', () => {
+    expect(etiquetaProcesar(1)).toBe('Procesar 1 pago')
+    expect(etiquetaProcesar(1)).not.toBe('Procesar 1 pagos')
+    expect(etiquetaProcesar(0)).toBe('Procesar pagos')
+    expect(etiquetaProcesar(0)).not.toContain('0')
+    expect(etiquetaProcesar(2)).toBe('Procesar 2 pagos')
   })
 })
