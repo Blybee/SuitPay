@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, Loader2, Mic, Plus, Trash2, X } from 'lucide-react'
-import { totalesDeCierre } from '../../domain/escaner/cierre-caja.ts'
+import {
+  aplicarDictadoDeCierre,
+  mensajeDeErrorDeCierre,
+  textoDeVentas,
+  totalesDeCierre,
+  ventasAlAbrirCierre,
+} from '../../domain/escaner/cierre-caja.ts'
 import {
   analizarAudioDeCierreFn,
   guardarCierreDelDiaFn,
@@ -38,6 +44,10 @@ function formatAmountInput(value: number): string {
   return String(value)
 }
 
+export function formatVentasDelSistema(value: number): string {
+  return textoDeVentas(value)
+}
+
 function gastosPorOmision(): FilaGasto[] {
   return GASTOS_INICIALES.map((g, i) => ({
     id: `default-gasto-${i}`,
@@ -67,7 +77,9 @@ function Seccion({
             {step}
           </span>
           <div className="min-w-0">
-            <h3 className="text-base font-bold leading-tight text-tinta">{title}</h3>
+            <h3 className="text-base font-bold leading-tight text-tinta">
+              {title}
+            </h3>
             {subtitle ? (
               <p className="mt-0.5 text-xs text-desvaida">{subtitle}</p>
             ) : null}
@@ -141,7 +153,9 @@ function TotalCalculado({
             {label}
           </p>
           {formula ? (
-            <p className={`mt-0.5 text-[11px] ${fuerte ? 'text-papel/70' : 'text-desvaida'}`}>
+            <p
+              className={`mt-0.5 text-[11px] ${fuerte ? 'text-papel/70' : 'text-desvaida'}`}
+            >
               {formula}
             </p>
           ) : null}
@@ -182,9 +196,9 @@ export function FormularioCierre({
     cliente?: string
     deuda?: string
   }>({})
-  const [faseAudio, setFaseAudio] = useState<'idle' | 'recording' | 'processing'>(
-    'idle',
-  )
+  const [faseAudio, setFaseAudio] = useState<
+    'idle' | 'recording' | 'processing'
+  >('idle')
   const [errorAudio, setErrorAudio] = useState<string | null>(null)
   const [guardado, setGuardado] = useState(false) // pragma: allowlist secret
 
@@ -197,13 +211,17 @@ export function FormularioCierre({
     setCargando(true) // pragma: allowlist secret
     void leerCierreDelDiaFn({ data: { dateKey } }).then((respuesta) => {
       if (cancelado) return
-      const dia =
+      const resultado =
         respuesta.ok &&
         respuesta.resultado &&
-        typeof respuesta.resultado === 'object' &&
-        'dia' in respuesta.resultado
-          ? (respuesta.resultado as { dia: unknown }).dia
+        typeof respuesta.resultado === 'object'
+          ? (respuesta.resultado as {
+              dia?: unknown
+              ventasDelSistema?: unknown
+            })
           : null
+      const dia = resultado && 'dia' in resultado ? resultado.dia : null
+      const ventasDelSistema = Number(resultado?.ventasDelSistema)
       if (dia && typeof dia === 'object') {
         const d = dia as {
           ventas?: number
@@ -212,7 +230,14 @@ export function FormularioCierre({
           gastos?: { descripcion: string; monto: number }[]
           pagosPendientes?: { cliente: string; deuda: number }[]
         }
-        setVentas(formatAmountInput(Number(d.ventas) || 0))
+        setVentas(
+          formatVentasDelSistema(
+            ventasAlAbrirCierre({
+              guardado: Number(d.ventas) || 0,
+              sistema: Number.isFinite(ventasDelSistema) ? ventasDelSistema : 0,
+            }),
+          ),
+        )
         setCaja(formatAmountInput(Number(d.caja) || 0))
         setEfectivoDia(formatAmountInput(Number(d.efectivoDia) || 0))
         setGastos(
@@ -234,7 +259,14 @@ export function FormularioCierre({
             : [],
         )
       } else {
-        setVentas('')
+        setVentas(
+          formatVentasDelSistema(
+            ventasAlAbrirCierre({
+              guardado: null,
+              sistema: Number.isFinite(ventasDelSistema) ? ventasDelSistema : 0,
+            }),
+          ),
+        )
         setCaja('')
         setEfectivoDia('')
         setGastos(gastosPorOmision())
@@ -298,12 +330,20 @@ export function FormularioCierre({
           efectivoDia?: number
           gastos?: { descripcion: string; monto: number }[]
         }
-        setVentas(formatAmountInput(Number(result.ventas) || 0))
-        setCaja(formatAmountInput(Number(result.caja) || 0))
-        setEfectivoDia(formatAmountInput(Number(result.efectivoDia) || 0))
+        const dictado = aplicarDictadoDeCierre(
+          { ventas: parseAmount(ventas) },
+          {
+            ventas: Number(result.ventas) || 0,
+            caja: Number(result.caja) || 0,
+            efectivoDia: Number(result.efectivoDia) || 0,
+            gastos: Array.isArray(result.gastos) ? result.gastos : [],
+          },
+        )
+        setCaja(formatAmountInput(dictado.caja))
+        setEfectivoDia(formatAmountInput(dictado.efectivoDia))
         setGastos(
-          Array.isArray(result.gastos) && result.gastos.length > 0
-            ? result.gastos.map((g, i) => ({
+          dictado.gastos.length > 0
+            ? dictado.gastos.map((g, i) => ({
                 id: `audio-${i}`,
                 descripcion: g.descripcion.trim(),
                 monto: formatAmountInput(Number(g.monto) || 0),
@@ -311,7 +351,9 @@ export function FormularioCierre({
             : gastosPorOmision(),
         )
       } catch (err) {
-        setErrorAudio(err instanceof Error ? err.message : 'Error al procesar audio')
+        setErrorAudio(
+          err instanceof Error ? err.message : 'Error al procesar audio',
+        )
         grabadora.cancelRecording()
       } finally {
         setFaseAudio('idle')
@@ -328,7 +370,11 @@ export function FormularioCierre({
     })
     setGuardando(false) // pragma: allowlist secret
     if (!respuesta.ok) {
-      setError(respuesta.error?.mensaje ?? 'No se pudo guardar el cierre.')
+      setError(
+        mensajeDeErrorDeCierre(
+          respuesta.error?.mensaje ?? 'No se pudo guardar el cierre.',
+        ),
+      )
       return
     }
     setGuardado(true) // pragma: allowlist secret
@@ -356,7 +402,11 @@ export function FormularioCierre({
       ? { box: 'border-sello bg-mesa', texto: 'text-sello', badge: 'Superávit' }
       : totales.resultado < 0
         ? { box: 'border-aviso bg-mesa', texto: 'text-aviso', badge: 'Déficit' }
-        : { box: 'border-borde bg-mesa', texto: 'text-tinta', badge: 'Cuadrado' }
+        : {
+            box: 'border-borde bg-mesa',
+            texto: 'text-tinta',
+            badge: 'Cuadrado',
+          }
 
   return (
     <div className="space-y-4">
@@ -382,7 +432,8 @@ export function FormularioCierre({
         >
           {grabando ? (
             <p className="flex h-full w-full items-center px-4 text-sm text-tinta">
-              Grabando cierre de caja… ({formatoDuracion(grabadora.durationSec)})
+              Grabando cierre de caja… ({formatoDuracion(grabadora.durationSec)}
+              )
             </p>
           ) : (
             <button
@@ -417,16 +468,23 @@ export function FormularioCierre({
         ) : null}
       </div>
       {errorAudio || grabadora.error ? (
-        <p role="alert" className="rounded-xl border border-aviso/30 bg-papel px-4 py-3 text-sm text-aviso">
+        <p
+          role="alert"
+          className="rounded-xl border border-aviso/30 bg-papel px-4 py-3 text-sm text-aviso"
+        >
           {errorAudio || grabadora.error}
         </p>
       ) : null}
 
-      <Seccion step={1} title="Ingresos" subtitle="Ventas del sistema + efectivo en caja">
+      <Seccion
+        step={1}
+        title="Ingresos"
+        subtitle="Ventas del sistema + efectivo en caja"
+      >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <CampoMonto
             label="Ventas"
-            hint="Total del sistema de facturación"
+            hint="Total de comprobantes de venta del día. Puedes corregirlo."
             value={ventas}
             onChange={setVentas}
           />
@@ -437,7 +495,11 @@ export function FormularioCierre({
             onChange={setCaja}
           />
         </div>
-        <TotalCalculado label="Total 1" formula="Ventas + Caja" value={totales.total1} />
+        <TotalCalculado
+          label="Total 1"
+          formula="Ventas + Caja"
+          value={totales.total1}
+        />
       </Seccion>
 
       <Seccion
@@ -495,7 +557,9 @@ export function FormularioCierre({
               />
               <button
                 type="button"
-                onClick={() => setGastos((prev) => prev.filter((_, i) => i !== idx))}
+                onClick={() =>
+                  setGastos((prev) => prev.filter((_, i) => i !== idx))
+                }
                 className="mx-auto p-1.5 text-desvaida hover:text-aviso"
                 aria-label="Eliminar gasto"
               >
@@ -504,7 +568,11 @@ export function FormularioCierre({
             </div>
           ))}
         </div>
-        <TotalCalculado label="Total 2" formula="Total 1 − gastos" value={totales.total2} />
+        <TotalCalculado
+          label="Total 2"
+          formula="Total 1 − gastos"
+          value={totales.total2}
+        />
       </Seccion>
 
       <Seccion
@@ -546,7 +614,8 @@ export function FormularioCierre({
                 const deudaMonto = parseAmount(nuevaDeuda)
                 const next: { cliente?: string; deuda?: string } = {}
                 if (!cliente) next.cliente = 'El cliente es obligatorio'
-                if (!(deudaMonto > 0)) next.deuda = 'La deuda debe ser mayor a cero'
+                if (!(deudaMonto > 0))
+                  next.deuda = 'La deuda debe ser mayor a cero'
                 if (next.cliente || next.deuda) {
                   setErroresPendiente(next)
                   return
@@ -577,14 +646,18 @@ export function FormularioCierre({
           ) : null}
           {pagosPendientes.map((pago) => (
             <div key={pago.id} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-sm">{pago.cliente}</span>
+              <span className="min-w-0 flex-1 truncate text-sm">
+                {pago.cliente}
+              </span>
               <span className="font-mono text-sm font-semibold">
                 S/ {parseAmount(pago.deuda).toFixed(2)}
               </span>
               <button
                 type="button"
                 onClick={() =>
-                  setPagosPendientes((prev) => prev.filter((p) => p.id !== pago.id))
+                  setPagosPendientes((prev) =>
+                    prev.filter((p) => p.id !== pago.id),
+                  )
                 }
                 aria-label={`Eliminar pago pendiente de ${pago.cliente}`}
               >
@@ -603,16 +676,22 @@ export function FormularioCierre({
       <div className={`rounded-2xl border-2 px-4 py-4 ${resultadoTono.box}`}>
         <div className="mb-2 flex items-start justify-between gap-3">
           <div>
-            <p className={`text-xs font-semibold uppercase tracking-wide ${resultadoTono.texto}`}>
+            <p
+              className={`text-xs font-semibold uppercase tracking-wide ${resultadoTono.texto}`}
+            >
               Resultado final
             </p>
-            <p className="mt-0.5 text-[11px] text-desvaida">Total 3 − total 2</p>
+            <p className="mt-0.5 text-[11px] text-desvaida">
+              Total 3 − total 2
+            </p>
           </div>
           <span className="rounded-full bg-tinta px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-papel">
             {resultadoTono.badge}
           </span>
         </div>
-        <p className={`text-right font-mono text-3xl font-bold tabular-nums ${resultadoTono.texto}`}>
+        <p
+          className={`text-right font-mono text-3xl font-bold tabular-nums ${resultadoTono.texto}`}
+        >
           S/ {totales.resultado.toFixed(2)}
         </p>
       </div>

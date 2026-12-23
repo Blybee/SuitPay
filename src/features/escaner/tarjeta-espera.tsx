@@ -4,7 +4,9 @@ import { limaTimeHm } from '../../domain/escaner/fecha-lima.ts'
 import { restanteYape } from '../../domain/escaner/cierre-caja.ts'
 import type { PendienteYape } from './escuchar-pendientes.ts'
 
-function lineaCandidato(candidato: PendienteYape['candidates'][number]): string {
+function lineaCandidato(
+  candidato: PendienteYape['candidates'][number],
+): string {
   const time = candidato.postTime ? limaTimeHm(candidato.postTime) : ''
   if (candidato.securityCode) {
     return time
@@ -19,12 +21,16 @@ export function TarjetaEsperaYape({
   pendiente,
   ahoraMs,
   puedeActuar,
+  metodo,
+  leidoPorIa,
   onCancelar,
   onResolver,
 }: {
   readonly pendiente: PendienteYape
   readonly ahoraMs: number
   readonly puedeActuar: boolean
+  readonly metodo?: string
+  readonly leidoPorIa?: boolean
   readonly onCancelar: () => void
   readonly onResolver: (notificationId: string) => void
 }) {
@@ -37,8 +43,13 @@ export function TarjetaEsperaYape({
         <div className="flex min-w-0 items-center gap-2">
           <Smartphone className="size-6 shrink-0 text-sello" aria-hidden />
           <span className="text-etiqueta font-semibold uppercase text-desvaida">
-            Último cobro
+            {metodo ?? 'Último cobro'}
           </span>
+          {leidoPorIa ? (
+            <span className="rounded-full bg-mesa px-2 py-0.5 text-[10px] font-semibold text-tinta">
+              IA
+            </span>
+          ) : null}
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
               duda ? 'bg-mesa text-aviso' : 'bg-mesa text-sello'

@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore'
-import { fallar } from '../errores.ts'
+import { esErrorDeSuitPay, fallar } from '../errores.ts'
 import { puedeBorrarCobro } from '../../domain/escaner/roles.ts'
 import type { Identidad } from '../auth/verificar.ts'
 import { paymentCol, pendingCol } from './yape-repo.ts'
@@ -10,14 +10,24 @@ export async function verificarCobroManual(
   identidad: Identidad,
   paymentId: string,
 ): Promise<void> {
-  await exigirActorDeCaja(identidad)
-  const ref = paymentCol().doc(paymentId)
-  const snap = await ref.get()
-  if (!snap.exists) fallar('no_encontrado', { recurso: 'cobro' })
-  await ref.update({
-    manualVerified: true,
-    manualVerifiedAt: FieldValue.serverTimestamp(),
-  })
+  try {
+    await exigirActorDeCaja(identidad)
+    const ref = paymentCol().doc(paymentId)
+    const snap = await ref.get()
+    if (!snap.exists) fallar('verificacion_manual_fallida', { recurso: 'cobro' })
+    await ref.update({
+      manualVerified: true, // pragma: allowlist secret
+      manualVerifiedAt: FieldValue.serverTimestamp(),
+    })
+  } catch (error) {
+    if (
+      esErrorDeSuitPay(error) &&
+      error.codigo === 'verificacion_manual_fallida'
+    ) {
+      throw error
+    }
+    fallar('verificacion_manual_fallida')
+  }
 }
 
 export async function borrarCobro(
