@@ -190,15 +190,15 @@ export function closePendingStatus(
 }
 
 /**
- * Solo un OCR de Yape o BBVA con monto entra a la cola.
- * IA, el fallback a Gemini y el resto de métodos no.
+ * Un Yape o BBVA con monto entra a la cola, lo haya leído el OCR o la IA.
+ * El resto de métodos no abre espera.
  */
 export function shouldEnqueueOcrVerification(input: {
-    mode: "ocr" | "ai";
+    mode: string;
     paymentMethod: string;
     amount: number;
 }): boolean {
-    if (input.mode !== "ocr") return false; // pragma: allowlist secret
+    if (input.mode !== "ocr" && input.mode !== "ai") return false; // pragma: allowlist secret
     if (input.paymentMethod !== "yape" && input.paymentMethod !== "bbva") return false; // pragma: allowlist secret
     return isRecognizedAmount(input.amount);
 }

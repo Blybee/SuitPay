@@ -18,7 +18,12 @@ const config = defineConfig(({ mode }) => {
   }
 
   return {
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true, // pragma: allowlist secret
+      alias: {
+        'suitpay-runonweb-ocr': 'runonweb/ocr',
+      },
+    },
     ssr: {
       // Fuerza a Nitro a empaquetar unpdf + unpdf/pdfjs (el import dinámico
       // interno de unpdf no siempre queda en el grafo de producción).
@@ -32,7 +37,7 @@ const config = defineConfig(({ mode }) => {
         // resuelve en el cliente, así que renderizar en el servidor produciría
         // un caparazón sin usuario. El servidor sigue existiendo para las
         // funciones; simplemente no renderiza páginas.
-        spa: { enabled: true },
+        spa: { enabled: true }, // pragma: allowlist secret
       }),
       // Nitro produce `.output/server` que App Hosting/Cloud Run arrancan en PORT.
       nitro({

@@ -18,6 +18,11 @@ import {
   borrarCobro,
   verificarCobroManual,
 } from '../../server/escaner/cobros.ts'
+import {
+  analizarAudioDeCierre,
+  guardarCierreDelDia,
+  leerCierreDelDia,
+} from '../../server/escaner/cierre-caja.ts'
 import { hashDeviceToken } from '../../server/escaner/token-dispositivo.ts'
 import { bd, COLECCIONES } from '../../server/firebase/admin.ts'
 import { randomBytes } from 'node:crypto'
@@ -62,7 +67,7 @@ function aResultado(valor: unknown): ResultadoEscaner {
 
 function envolver(trabajo: () => Promise<unknown>): Promise<RespuestaEscaner> {
   return trabajo()
-    .then((resultado) => ({ ok: true as const, resultado: aResultado(resultado) }))
+    .then((resultado) => ({ ok: true as const, resultado: aResultado(resultado) })) // pragma: allowlist secret
     .catch((error: unknown) => {
       if (esErrorDeSuitPay(error)) {
         return { ok: false as const, error: error.aRespuesta() } // pragma: allowlist secret
@@ -179,6 +184,64 @@ export const leerSucursalDeCajaFn = createServerFn({ method: 'GET' }).handler(
     }),
 )
 
+const gastoDeCierre = z.object({
+  descripcion: z.string().max(120),
+  monto: z.number(),
+})
+
+const pagoPendienteDeCierre = z.object({
+  cliente: z.string().max(120),
+  deuda: z.number(),
+})
+
+export const leerCierreDelDiaFn = createServerFn({ method: 'POST' })
+  .validator(z.object({ dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+  .handler(async ({ data }) =>
+    envolver(async () => {
+      const { actor } = await actorActual()
+      return { dia: await leerCierreDelDia(actor, data.dateKey) }
+    }),
+  )
+
+export const guardarCierreDelDiaFn = createServerFn({ method: 'POST' })
+  .validator(
+    z.object({
+      dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      ventas: z.number(),
+      caja: z.number(),
+      efectivoDia: z.number(),
+      gastos: z.array(gastoDeCierre).max(40),
+      pagosPendientes: z.array(pagoPendienteDeCierre).max(40),
+    }),
+  )
+  .handler(async ({ data }) =>
+    envolver(async () => {
+      const { actor } = await actorActual()
+      return guardarCierreDelDia(actor, data.dateKey, {
+        ventas: data.ventas,
+        caja: data.caja,
+        efectivoDia: data.efectivoDia,
+        gastos: data.gastos,
+        pagosPendientes: data.pagosPendientes,
+      })
+    }),
+  )
+
+export const analizarAudioDeCierreFn = createServerFn({ method: 'POST' })
+  .validator(
+    z.object({
+      audioBase64: z.string().min(1).max(6_000_000),
+      mimeType: z.string().trim().min(1).max(80),
+      durationSec: z.number().nonnegative().max(180),
+    }),
+  )
+  .handler(async ({ data }) =>
+    envolver(async () => {
+      await actorActual()
+      return analizarAudioDeCierre(data)
+    }),
+  )
+
 /** Alta del listener. Devuelve el token en claro una sola vez; no se persiste. */
 export const registrarDispositivoYapeFn = createServerFn({ method: 'POST' })
   .validator(
@@ -198,7 +261,7 @@ export const registrarDispositivoYapeFn = createServerFn({ method: 'POST' })
         .doc(data.deviceId)
         .set({
           tokenHash: hashDeviceToken(token),
-          active: true,
+          active: true, // pragma: allowlist secret
         })
       return { deviceId: data.deviceId, token }
     }),

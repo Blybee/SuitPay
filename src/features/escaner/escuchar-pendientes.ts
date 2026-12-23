@@ -2,21 +2,34 @@ import {
   collection,
   onSnapshot,
   query,
+  Timestamp,
   where,
 } from 'firebase/firestore'
 import { obtenerBaseDeDatos } from '../../infra/firebase/cliente.ts'
+
+export interface CandidatoYape {
+  readonly id: string
+  readonly payerName: string | null
+  readonly securityCode: string | null
+  readonly amount: number
+  readonly postTime: number
+  readonly wallet: 'yape' | 'bbva'
+}
 
 export interface PendienteYape {
   readonly id: string
   readonly amount: number
   readonly status: string
   readonly origin: string
-  readonly candidates: readonly {
-    readonly id: string
-    readonly payerName: string | null
-    readonly securityCode: string | null
-    readonly amount: number
-  }[]
+  readonly expiresAtMs: number
+  readonly dailyPaymentId: string | null
+  readonly candidates: readonly CandidatoYape[]
+}
+
+function millisDeMarca(valor: unknown): number {
+  if (typeof valor === 'number' && Number.isFinite(valor)) return valor
+  if (valor instanceof Timestamp) return valor.toMillis()
+  return 0
 }
 
 export function escucharPendientesYape(entrada: {
@@ -50,7 +63,9 @@ export function escucharPendientesYape(entrada: {
                         ? fila.securityCode
                         : null,
                     amount: typeof fila.amount === 'number' ? fila.amount : 0,
-                  },
+                    postTime: millisDeMarca(fila.postTime),
+                    wallet: fila.wallet === 'bbva' ? 'bbva' : 'yape',
+                  } satisfies CandidatoYape,
                 ]
               })
             : []
@@ -59,6 +74,11 @@ export function escucharPendientesYape(entrada: {
             amount: typeof datos.amount === 'number' ? datos.amount : 0,
             status: typeof datos.status === 'string' ? datos.status : '',
             origin: typeof datos.origin === 'string' ? datos.origin : 'amount',
+            expiresAtMs: millisDeMarca(datos.expiresAtMs ?? datos.expiresAt),
+            dailyPaymentId:
+              typeof datos.dailyPaymentId === 'string'
+                ? datos.dailyPaymentId
+                : null,
             candidates,
           }
         }),
