@@ -312,8 +312,9 @@
 }
 
 /*
- * En /scanner, por debajo de 1024 px el toast queda bajo la fila de pestañas.
- * La variable la pone la pantalla del escáner; en el resto de rutas no existe.
+ * En /scanner, por debajo de 1024 px el toast queda bajo la tarjeta de
+ * Total del Día (pestañas, monto y selector OCR/IA). La variable la pone
+ * la pantalla del escáner; en el resto de rutas no existe.
  */
 @media (max-width: 1023px) {
   html[data-escaner-toasts] [data-sileo-viewport][data-position^='top'] {

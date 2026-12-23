@@ -20,6 +20,7 @@ import { TarjetaEsperaYape } from './tarjeta-espera.tsx'
 import { TarjetaProceso } from './tarjeta-proceso.tsx'
 import type { EscaneoPendiente } from './tarjeta-proceso.tsx'
 import { VisorDeComprobante } from './visor-comprobante.tsx'
+import { desplazamientoDelToastEscaner } from './toast-escaner.ts'
 import {
   borrarCobroFn,
   cancelarYapePendienteFn,
@@ -278,10 +279,24 @@ export function PantallaEscaner() {
         '[aria-label="Sección del escáner"]',
       )
       if (!(pestanas instanceof HTMLElement)) return
-      const bajo = Math.max(
-        8,
-        Math.ceil(pestanas.getBoundingClientRect().bottom + 8),
-      )
+      const fondoDe = (selector: string): number | null => {
+        const nodo = document.querySelector(selector)
+        return nodo instanceof HTMLElement
+          ? nodo.getBoundingClientRect().bottom
+          : null
+      }
+      const bajo = desplazamientoDelToastEscaner({
+        anchoVentana: window.innerWidth,
+        fondoPestanas: pestanas.getBoundingClientRect().bottom,
+        fondoMontoTotal: fondoDe('[data-monto-total-dia]'),
+        fondoSelector: fondoDe('[data-selector-ocr-ia]'),
+        fondoTarjetaTotal: fondoDe('[data-tarjeta-total-dia]'),
+      })
+      if (bajo === null) {
+        raiz.removeAttribute('data-escaner-toasts')
+        raiz.style.removeProperty('--escaner-toast-top')
+        return
+      }
       raiz.setAttribute('data-escaner-toasts', '')
       raiz.style.setProperty('--escaner-toast-top', `${bajo}px`)
     }
@@ -334,10 +349,16 @@ export function PantallaEscaner() {
 
       {pestana === 'escaner' ? (
         <>
-          <div className="flex items-center justify-between gap-4 rounded-2xl bg-papel p-6 shadow-sm">
+          <div
+            data-tarjeta-total-dia=""
+            className="flex items-center justify-between gap-4 rounded-2xl bg-papel p-6 shadow-sm"
+          >
             <div className="min-w-0">
               <p className="text-sm font-medium text-desvaida">Total del Día</p>
-              <p className="my-2 text-5xl font-bold text-tinta">
+              <p
+                data-monto-total-dia=""
+                className="my-2 text-5xl font-bold text-tinta"
+              >
                 S/ {total.toFixed(2)}
               </p>
               <p className="text-sm text-desvaida">
@@ -345,7 +366,10 @@ export function PantallaEscaner() {
                 {cobros.length === 1 ? 'pago registrado' : 'pagos registrados'}
               </p>
             </div>
-            <div className="relative flex flex-col gap-1">
+            <div
+              data-selector-ocr-ia=""
+              className="relative flex flex-col gap-1"
+            >
               <button
                 type="button"
                 aria-pressed={modo === 'ocr'}
@@ -495,11 +519,20 @@ export function PantallaEscaner() {
                     onBorrar={() =>
                       void borrarCobroFn({ data: { paymentId: cobro.id } })
                     }
-                    onVerificar={() =>
+                    onVerificar={() => {
                       void verificarCobroManualFn({
                         data: { paymentId: cobro.id },
+                      }).then((respuesta) => {
+                        if (!respuesta.ok) {
+                          avisar({
+                            tono: 'error',
+                            mensaje:
+                              respuesta.error?.mensaje ??
+                              'No se pudo verificar el cobro.',
+                          })
+                        }
                       })
-                    }
+                    }}
                     onVerFoto={() => void abrirFoto(cobro)}
                     onResolverDuda={(notificationId) => {
                       const duda = dudaPorCobro.get(cobro.id)
