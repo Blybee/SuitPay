@@ -1,21 +1,24 @@
-import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Camera, ScanLine } from 'lucide-react'
+import { Camera, ScanText, Sparkles } from 'lucide-react'
 import { usarSesion } from '../sesion/almacen.ts'
 import { usarNotificaciones } from '../notificaciones/almacen.ts'
-import { Boton, Campo, Etiqueta } from '../../ui/componentes/primitivas.tsx'
 import { fechaLimaHoy, escucharCobros } from './escuchar-cobros.ts'
 import type { CobroDelDia } from './escuchar-cobros.ts'
 import { escucharPendientesYape } from './escuchar-pendientes.ts'
 import type { PendienteYape } from './escuchar-pendientes.ts'
 import { CapturaDeComprobante } from './camara.tsx'
-import { rutaDeImagen, subirImagenDeCobro } from './almacenamiento.ts'
+import { rutaDeImagen, subirImagenDeCobro, urlDeImagen } from './almacenamiento.ts'
 import type { MotorDeEscaneo } from './almacenamiento.ts'
 import { leerConSaloOcr } from './salo-ocr.ts'
+import { FormularioCierre } from './cierre-caja.tsx'
+import { TarjetaCobro } from './tarjeta-cobro.tsx'
+import { TarjetaEsperaYape } from './tarjeta-espera.tsx'
+import { TarjetaProceso } from './tarjeta-proceso.tsx'
+import type { EscaneoPendiente } from './tarjeta-proceso.tsx'
+import { VisorDeComprobante } from './visor-comprobante.tsx'
 import {
   borrarCobroFn,
   cancelarYapePendienteFn,
-  crearYapePendienteFn,
   leerSucursalDeCajaFn,
   procesarImagenVisionFn,
   registrarPagoGeminiFn,
@@ -24,30 +27,37 @@ import {
   verificarCobroManualFn,
 } from './escaner.funciones.ts'
 
+type Pestana = 'escaner' | 'cierre'
 type Modo = 'ocr' | 'ia'
 type MotorOcr = 'salo' | 'vision'
 
-interface Pendiente {
-  readonly id: string
-  readonly previewUrl: string
-  readonly estado: string
-  readonly error?: string
+function etiquetaMotor(modo: Modo, motor: MotorOcr): string {
+  if (modo === 'ia') return 'IA'
+  return motor === 'salo' ? 'Salo OCR' : 'OCR'
 }
 
 export function PantallaEscaner() {
   const uid = usarSesion((s) => s.uid)
   const rol = usarSesion((s) => s.rol)
   const [sucursal, setSucursal] = useState<'lampa' | 'paruro' | null>(null)
+  const [pestana, setPestana] = useState<Pestana>('escaner')
   const [modo, setModo] = useState<Modo>('ocr')
   const [motor, setMotor] = useState<MotorOcr>('salo')
+  const [menuMotor, setMenuMotor] = useState(false) // pragma: allowlist secret
   const [camara, setCamara] = useState(false) // pragma: allowlist secret
-  const [pendientes, setPendientes] = useState<Pendiente[]>([])
+  const [pendientes, setPendientes] = useState<EscaneoPendiente[]>([])
   const [cobros, setCobros] = useState<CobroDelDia[]>([])
   const [esperas, setEsperas] = useState<PendienteYape[]>([])
-  const [montoYape, setMontoYape] = useState('')
+  const [visor, setVisor] = useState<string | null>(null)
+  const [ahoraMs, setAhoraMs] = useState(() => Date.now())
   const hoy = fechaLimaHoy()
-
   const avisar = usarNotificaciones((s) => s.mostrar)
+  const puedeActuar = rol !== 'jefe'
+
+  useEffect(() => {
+    const id = window.setInterval(() => setAhoraMs(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
 
   useEffect(() => {
     void leerSucursalDeCajaFn().then((respuesta) => {
@@ -87,22 +97,81 @@ export function PantallaEscaner() {
     [cobros],
   )
 
+  const dudaPorCobro = useMemo(() => {
+    const map = new Map<string, PendienteYape>()
+    for (const row of esperas) {
+      if (row.origin === 'ocr' && row.status === 'doubt' && row.dailyPaymentId) {
+        map.set(row.dailyPaymentId, row)
+      }
+    }
+    return map
+  }, [esperas])
+
+  const cobrosVisibles = useMemo(() => {
+    const held = new Set(
+      esperas
+        .filter((row) => row.origin === 'ocr' && row.status === 'waiting')
+        .map((row) => row.dailyPaymentId)
+        .filter((id): id is string => Boolean(id)),
+    )
+    const visibles = cobros.filter((cobro) => !held.has(cobro.id))
+    const dudosos = visibles.filter((cobro) => dudaPorCobro.has(cobro.id))
+    const resto = visibles.filter((cobro) => !dudaPorCobro.has(cobro.id))
+    return [...dudosos, ...resto].slice(0, Math.max(5, dudosos.length))
+  }, [cobros, dudaPorCobro, esperas])
+
+  const esperasLista = useMemo(
+    () =>
+      esperas.filter(
+        (row) =>
+          row.origin === 'ocr' &&
+          !(row.status === 'doubt' && row.dailyPaymentId),
+      ),
+    [esperas],
+  )
+
   const procesar = useCallback(
-    async (blob: Blob, previewUrl: string) => {
+    async (blob: Blob, previewUrl: string, existente?: EscaneoPendiente) => {
       if (!uid) return
-      const id = crypto.randomUUID()
-      setPendientes((prev) => [{ id, previewUrl, estado: 'Subiendo…' }, ...prev])
-      const motorUsado: MotorDeEscaneo = modo === 'ia' ? 'gemini' : motor
-      const filePath = rutaDeImagen(motorUsado, uid, Date.now())
+      const id = existente?.id ?? crypto.randomUUID()
+      const modoUsado = existente?.modo ?? modo
+      const motorUsado: MotorDeEscaneo =
+        modoUsado === 'ia' ? 'gemini' : existente ? motor : motor
+      setPendientes((prev) => {
+        const card: EscaneoPendiente = {
+          id,
+          previewUrl,
+          modo: modoUsado,
+          estado: existente?.filePath ? (modoUsado === 'ia' ? 'processing_ai' : 'processing_ocr') : 'uploading',
+          fotoGuardada: Boolean(existente?.filePath),
+          blob,
+          filePath: existente?.filePath,
+        }
+        if (prev.some((item) => item.id === id)) {
+          return prev.map((item) => (item.id === id ? card : item))
+        }
+        return [card, ...prev]
+      })
       try {
-        await subirImagenDeCobro(filePath, blob)
-        setPendientes((prev) =>
-          prev.map((item) =>
-            item.id === id ? { ...item, estado: 'Leyendo…' } : item,
-          ),
-        )
+        let filePath = existente?.filePath
+        if (!filePath) {
+          filePath = rutaDeImagen(motorUsado, uid, Date.now())
+          await subirImagenDeCobro(filePath, blob)
+          setPendientes((prev) =>
+            prev.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    filePath,
+                    fotoGuardada: true, // pragma: allowlist secret
+                    estado: modoUsado === 'ia' ? 'processing_ai' : 'processing_ocr',
+                  }
+                : item,
+            ),
+          )
+        }
         let respuesta
-        if (modo === 'ia') {
+        if (modoUsado === 'ia') {
           respuesta = await registrarPagoGeminiFn({ data: { filePath } })
         } else if (motor === 'salo') {
           const texto = await leerConSaloOcr(blob)
@@ -113,263 +182,279 @@ export function PantallaEscaner() {
           respuesta = await procesarImagenVisionFn({ data: { filePath } })
         }
         if (!respuesta.ok) {
-          throw new Error(respuesta.error?.mensaje ?? 'No se pudo registrar el cobro.')
+          throw new Error(respuesta.error?.mensaje ?? 'Error de reconocimiento')
         }
         if (respuesta.resultado === 'unrecognized') {
-          throw new Error('No se reconoció el monto. Reintenta o cambia a IA.')
+          throw new Error('Error de reconocimiento')
         }
         setPendientes((prev) => prev.filter((item) => item.id !== id))
         avisar({ tono: 'exito', mensaje: 'Cobro registrado.' })
       } catch (error) {
         const mensaje =
-          error instanceof Error ? error.message : 'No se pudo procesar el comprobante.'
+          error instanceof Error && error.message
+            ? error.message === 'Error de reconocimiento' ||
+              error.message.includes('reconoc')
+              ? 'Error de reconocimiento'
+              : error.message
+            : 'Error de reconocimiento'
+        const visible =
+          mensaje.includes('voz') ||
+          mensaje.includes('PDF') ||
+          mensaje.includes('module specifier') ||
+          mensaje.includes('runonweb')
+            ? 'Error de reconocimiento'
+            : mensaje
         setPendientes((prev) =>
           prev.map((item) =>
-            item.id === id ? { ...item, estado: 'Error', error: mensaje } : item,
+            item.id === id
+              ? { ...item, estado: 'error', error: visible }
+              : item,
           ),
         )
-        avisar({ tono: 'error', mensaje })
       }
     },
     [uid, modo, motor, avisar],
   )
 
-  async function esperarYape(): Promise<void> {
-    const amount = Number(montoYape.replace(',', '.'))
-    if (!Number.isFinite(amount) || amount <= 0) {
-      avisar({ tono: 'error', mensaje: 'Indica el monto de la espera Yape.' })
+  async function abrirFoto(cobro: CobroDelDia): Promise<void> {
+    if (!cobro.imageUrl) return
+    if (cobro.imageUrl.startsWith('gs://')) {
+      const path = cobro.imageUrl.replace(/^gs:\/\/[^/]+\//, '')
+      try {
+        setVisor(await urlDeImagen(path))
+      } catch {
+        avisar({ tono: 'error', mensaje: 'No se pudo abrir la foto.' })
+      }
       return
     }
-    const respuesta = await crearYapePendienteFn({ data: { amount } })
-    if (!respuesta.ok) {
-      avisar({
-        tono: 'error',
-        mensaje: respuesta.error?.mensaje ?? 'No se pudo abrir la espera Yape.',
-      })
-      return
-    }
-    setMontoYape('')
-    avisar({ tono: 'info', mensaje: 'Esperando el aviso de Yape.' })
+    setVisor(cobro.imageUrl)
   }
 
+  const hayLista =
+    pendientes.length > 0 ||
+    cobrosVisibles.length > 0 ||
+    esperasLista.length > 0 ||
+    dudaPorCobro.size > 0
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-cabecera font-bold">Escáner de cobros</h1>
-          <p className="text-sm text-desvaida">
-            {sucursal ? `Sucursal ${sucursal}` : 'Falta sucursal en el usuario'} · {hoy}
-          </p>
-        </div>
-        <Link
-          to="/scanner/monitor"
-          className="text-sm font-bold text-sello underline-offset-2 hover:underline"
-        >
-          Monitor
-        </Link>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Boton
-          variante={modo === 'ocr' ? 'principal' : 'secundario'}
-          tamano="compacto"
-          onClick={() => setModo('ocr')}
-        >
-          OCR
-        </Boton>
-        <Boton
-          variante={modo === 'ia' ? 'principal' : 'secundario'}
-          tamano="compacto"
-          onClick={() => setModo('ia')}
-        >
-          IA
-        </Boton>
-        {modo === 'ocr' ? (
-          <>
-            <Boton
-              variante={motor === 'salo' ? 'principal' : 'secundario'}
-              tamano="compacto"
-              onClick={() => setMotor('salo')}
-            >
-              Salo OCR
-            </Boton>
-            <Boton
-              variante={motor === 'vision' ? 'principal' : 'secundario'}
-              tamano="compacto"
-              onClick={() => setMotor('vision')}
-            >
-              Vision
-            </Boton>
-          </>
-        ) : null}
-        <Boton variante="principal" onClick={() => setCamara(true)}>
-          <Camera className="size-4" />
-          Escanear
-        </Boton>
-      </div>
-
-      <form
-        className="flex flex-wrap items-end gap-2 rounded-2xl border border-borde bg-papel p-3"
-        onSubmit={(evento) => {
-          evento.preventDefault()
-          void esperarYape()
-        }}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4">
+      <div
+        role="tablist"
+        aria-label="Sección del escáner"
+        className="mx-auto inline-flex rounded-full bg-papel p-1 shadow-md"
       >
-        <div className="min-w-32 flex-1">
-          <Etiqueta htmlFor="monto-yape">Espera Yape (S/)</Etiqueta>
-          <Campo
-            id="monto-yape"
-            inputMode="decimal"
-            value={montoYape}
-            onChange={(e) => setMontoYape(e.target.value)}
-          />
-        </div>
-        <Boton type="submit" variante="secundario">
-          <ScanLine className="size-4" />
-          Esperar
-        </Boton>
-      </form>
-
-      {esperas.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {esperas.map((espera) => (
-            <li
-              key={espera.id}
-              className="rounded-2xl border border-borde bg-papel p-3"
+        {(
+          [
+            ['escaner', 'Escáner'],
+            ['cierre', 'Cierre'],
+          ] as const
+        ).map(([id, label]) => {
+          const activa = pestana === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activa}
+              onClick={() => setPestana(id)}
+              className={`min-w-[8.25rem] rounded-full px-6 py-2.5 text-sm font-semibold sm:min-w-[10.5rem] ${
+                activa ? 'bg-tinta text-papel' : 'text-tinta'
+              }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-bold">
-                  Yape S/ {espera.amount.toFixed(2)} ·{' '}
-                  {espera.status === 'doubt' ? 'elige el aviso' : 'esperando'}
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      {pestana === 'escaner' ? (
+        <>
+          <div className="flex items-center justify-between gap-4 rounded-2xl bg-papel p-6 shadow-sm">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-desvaida">Total del Día</p>
+              <p className="my-2 text-5xl font-bold text-tinta">
+                S/ {total.toFixed(2)}
+              </p>
+              <p className="text-sm text-desvaida">
+                {cobros.length}{' '}
+                {cobros.length === 1 ? 'pago registrado' : 'pagos registrados'}
+              </p>
+            </div>
+            <div className="relative flex flex-col gap-1">
+              <button
+                type="button"
+                aria-pressed={modo === 'ocr'}
+                aria-label="OCR"
+                onClick={() => {
+                  if (modo === 'ocr') setMenuMotor((v) => !v)
+                  else {
+                    setModo('ocr')
+                    setMenuMotor(false) // pragma: allowlist secret
+                  }
+                }}
+                className={`rounded-xl p-2 ${
+                  modo === 'ocr' ? 'bg-tinta text-papel' : 'bg-mesa text-tinta'
+                }`}
+              >
+                <ScanText className="size-5" />
+              </button>
+              <button
+                type="button"
+                aria-pressed={modo === 'ia'}
+                aria-label="IA"
+                onClick={() => {
+                  setModo('ia')
+                  setMenuMotor(false) // pragma: allowlist secret
+                }}
+                className={`rounded-xl p-2 ${
+                  modo === 'ia' ? 'bg-tinta text-papel' : 'bg-mesa text-tinta'
+                }`}
+              >
+                <Sparkles className="size-5" />
+              </button>
+              {modo === 'ocr' && menuMotor ? (
+                <div
+                  role="listbox"
+                  aria-label="Motor OCR"
+                  className="absolute right-full top-0 z-20 mr-2 w-40 rounded-lg border border-borde bg-papel py-1 shadow-md"
+                >
+                  {(
+                    [
+                      ['salo', 'Salo OCR'],
+                      ['vision', 'Vision'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="option"
+                      aria-selected={motor === id}
+                      className={`block w-full px-3 py-2 text-left text-sm ${
+                        motor === id ? 'bg-mesa font-semibold' : ''
+                      }`}
+                      onClick={() => {
+                        setMotor(id)
+                        setMenuMotor(false) // pragma: allowlist secret
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCamara(true)} // pragma: allowlist secret
+            className="mb-2 flex w-full items-center justify-center gap-3 rounded-2xl bg-tinta py-6 text-xl font-semibold text-papel shadow-sm"
+          >
+            <Camera className="size-8" />
+            <span className="sm:hidden">Escanear</span>
+            <span className="hidden sm:inline">Escanear pago</span>
+            <span className="text-sm font-medium opacity-90">
+              ({etiquetaMotor(modo, motor)})
+            </span>
+          </button>
+
+          <div className="space-y-3">
+            <h3 className="text-lg font-semibold text-tinta">Últimos pagos</h3>
+            {!hayLista ? (
+              <div className="rounded-2xl bg-papel p-8 text-center shadow-sm">
+                <p className="text-desvaida">No hay pagos registrados hoy</p>
+                <p className="mt-2 text-sm text-desvaida">
+                  <span className="sm:hidden">
+                    Presiona &quot;Escanear&quot; para comenzar
+                  </span>
+                  <span className="hidden sm:inline">
+                    Presiona &quot;Escanear pago&quot; para comenzar
+                  </span>
                 </p>
-                {rol !== 'jefe' ? (
-                  <Boton
-                    tamano="compacto"
-                    variante="discreto"
-                    onClick={() =>
+              </div>
+            ) : (
+              <>
+                {pendientes.map((item) => (
+                  <TarjetaProceso
+                    key={item.id}
+                    pendiente={item}
+                    onCerrar={() =>
+                      setPendientes((prev) => prev.filter((p) => p.id !== item.id))
+                    }
+                    onReintentar={() => {
+                      if (item.blob) void procesar(item.blob, item.previewUrl, item)
+                    }}
+                    onVerFoto={() => setVisor(item.previewUrl)}
+                  />
+                ))}
+                {esperasLista.map((espera) => (
+                  <TarjetaEsperaYape
+                    key={espera.id}
+                    pendiente={espera}
+                    ahoraMs={ahoraMs}
+                    puedeActuar={puedeActuar}
+                    onCancelar={() =>
                       void cancelarYapePendienteFn({
                         data: { pendingId: espera.id },
                       })
                     }
-                  >
-                    Cancelar
-                  </Boton>
-                ) : null}
-              </div>
-              {espera.status === 'doubt'
-                ? espera.candidates.map((candidato) => (
-                    <div
-                      key={candidato.id}
-                      className="mt-2 flex items-center justify-between gap-2"
-                    >
-                      <p className="text-sm text-desvaida">
-                        {candidato.payerName || 'Sin nombre'} ·{' '}
-                        {candidato.securityCode || 'sin código'}
-                      </p>
-                      {rol !== 'jefe' ? (
-                        <Boton
-                          tamano="compacto"
-                          onClick={() =>
-                            void resolverYapeDudaFn({
-                              data: {
-                                pendingId: espera.id,
-                                notificationId: candidato.id,
-                              },
-                            })
-                          }
-                        >
-                          Vincular
-                        </Boton>
-                      ) : null}
-                    </div>
-                  ))
-                : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {pendientes.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {pendientes.map((item) => (
-            <li
-              key={item.id}
-              className="flex items-center gap-3 rounded-2xl border border-borde bg-papel p-2"
-            >
-              <img src={item.previewUrl} alt="" className="size-12 rounded-lg object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold">{item.estado}</p>
-                {item.error ? (
-                  <p className="text-sm text-aviso">{item.error}</p>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <section className="rounded-2xl border border-borde bg-papel p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-cuerpo font-bold">Cobros de hoy</h2>
-          <p className="font-mono text-sm">S/ {total.toFixed(2)}</p>
-        </div>
-        {cobros.length === 0 ? (
-          <p className="text-sm text-desvaida">Aún no hay cobros.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {cobros.slice(0, 12).map((cobro) => (
-              <li
-                key={cobro.id}
-                className="flex items-center justify-between gap-2 border-b border-borde py-2 last:border-0"
-              >
-                <div>
-                  <p className="font-bold">S/ {cobro.amount.toFixed(2)}</p>
-                  <p className="text-sm text-desvaida">
-                    {cobro.paymentMethod} · {cobro.paymentTime || '—'} ·{' '}
-                    {cobro.transactionCode || 'sin código'}
-                  </p>
-                </div>
-                <div className="flex gap-1">
-                  {rol !== 'jefe' && !cobro.manualVerified ? (
-                    <Boton
-                      tamano="compacto"
-                      onClick={() =>
-                        void verificarCobroManualFn({
-                          data: { paymentId: cobro.id },
-                        })
-                      }
-                    >
-                      Verificar
-                    </Boton>
-                  ) : null}
-                  {rol !== 'jefe' ? (
-                    <Boton
-                      tamano="compacto"
-                      variante="peligro"
-                      onClick={() =>
-                        void borrarCobroFn({ data: { paymentId: cobro.id } })
-                      }
-                    >
-                      Quitar
-                    </Boton>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                    onResolver={(notificationId) =>
+                      void resolverYapeDudaFn({
+                        data: { pendingId: espera.id, notificationId },
+                      })
+                    }
+                  />
+                ))}
+                {cobrosVisibles.map((cobro) => (
+                  <TarjetaCobro
+                    key={cobro.id}
+                    cobro={cobro}
+                    puedeBorrar={puedeActuar}
+                    puedeVerificar={puedeActuar}
+                    duda={dudaPorCobro.get(cobro.id) ?? null}
+                    ahoraMs={ahoraMs}
+                    onBorrar={() =>
+                      void borrarCobroFn({ data: { paymentId: cobro.id } })
+                    }
+                    onVerificar={() =>
+                      void verificarCobroManualFn({
+                        data: { paymentId: cobro.id },
+                      })
+                    }
+                    onVerFoto={() => void abrirFoto(cobro)}
+                    onResolverDuda={(notificationId) => {
+                      const duda = dudaPorCobro.get(cobro.id)
+                      if (!duda) return
+                      void resolverYapeDudaFn({
+                        data: { pendingId: duda.id, notificationId },
+                      })
+                    }}
+                  />
+                ))}
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <FormularioCierre
+          sucursal={sucursal}
+          dateKey={hoy}
+          transferencias={total}
+        />
+      )}
 
       {camara ? (
         <CapturaDeComprobante
-          onCerrar={() => {
-            setCamara(false) // pragma: allowlist secret
-          }}
+          onCerrar={() => setCamara(false)} // pragma: allowlist secret
           onConfirmar={({ blob, previewUrl }) => {
             setCamara(false) // pragma: allowlist secret
             void procesar(blob, previewUrl)
           }}
         />
+      ) : null}
+
+      {visor ? (
+        <VisorDeComprobante url={visor} onCerrar={() => setVisor(null)} />
       ) : null}
     </div>
   )

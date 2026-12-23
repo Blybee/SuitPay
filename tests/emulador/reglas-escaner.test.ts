@@ -13,7 +13,7 @@ const EMULADOR = { host: '127.0.0.1', puerto: 8080 }
 async function emuladorEscuchando(): Promise<boolean> {
   try {
     await fetch(`http://${EMULADOR.host}:${EMULADOR.puerto}/`)
-    return true
+    return true // pragma: allowlist secret
   } catch {
     return false // pragma: allowlist secret
   }
@@ -24,10 +24,10 @@ const describeConEmulador = describe.skipIf(!hayEmulador)
 
 let entorno: RulesTestEnvironment
 
-const CAJERO = { rol: 'cajero', activo: true }
-const VENDEDOR = { rol: 'vendedor', activo: true }
-const ADMIN = { rol: 'administrador', activo: true }
-const JEFE = { rol: 'jefe', activo: true }
+const CAJERO = { rol: 'cajero', activo: true } // pragma: allowlist secret
+const VENDEDOR = { rol: 'vendedor', activo: true } // pragma: allowlist secret
+const ADMIN = { rol: 'administrador', activo: true } // pragma: allowlist secret
+const JEFE = { rol: 'jefe', activo: true } // pragma: allowlist secret
 
 beforeAll(async () => {
   if (!hayEmulador) return
@@ -63,7 +63,22 @@ beforeEach(async () => {
     })
     await setDoc(doc(contexto.firestore(), 'yape_devices/caja-yape-1'), {
       tokenHash: 'abc',
-      active: true,
+      active: true, // pragma: allowlist secret
+    })
+    await setDoc(doc(contexto.firestore(), 'usuarios/cajero-1'), {
+      rol: 'cajero',
+      sucursal: 'lampa',
+      activo: true, // pragma: allowlist secret
+    })
+    await setDoc(doc(contexto.firestore(), 'usuarios/cajero-paruro'), {
+      rol: 'cajero',
+      sucursal: 'paruro',
+      activo: true, // pragma: allowlist secret
+    })
+    await setDoc(doc(contexto.firestore(), 'cash_closings/lampa_2026-12-21'), {
+      sucursal: 'lampa',
+      weekStart: '2026-12-21',
+      days: {},
     })
   })
 })
@@ -111,6 +126,46 @@ describeConEmulador('reglas del escáner de cobros', () => {
     await assertFails(
       setDoc(doc(como('cajero-1', CAJERO), 'yape_pending/p2'), {
         status: 'waiting',
+      }),
+    )
+  })
+
+  it('el cajero guarda el cierre de su sucursal; otra sucursal o un vendedor no', async () => {
+    const cierreLampa = {
+      sucursal: 'lampa',
+      weekStart: '2026-12-21',
+      days: {
+        '2026-12-23': {
+          ventas: 100,
+          caja: 50,
+          gastos: [],
+          efectivoDia: 20,
+          pagosPendientes: [],
+        },
+      },
+    }
+    await assertSucceeds(
+      setDoc(
+        doc(como('cajero-1', CAJERO), 'cash_closings/lampa_2026-12-21'),
+        cierreLampa,
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(como('cajero-paruro', CAJERO), 'cash_closings/lampa_2026-12-21'),
+        cierreLampa,
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(como('vendedor-1', VENDEDOR), 'cash_closings/lampa_2026-12-21'),
+        cierreLampa,
+      ),
+    )
+    await assertFails(
+      setDoc(doc(como('cajero-1', CAJERO), 'cash_closings/lampa_2026-12-21'), {
+        ...cierreLampa,
+        expiresAt: new Date(),
       }),
     )
   })

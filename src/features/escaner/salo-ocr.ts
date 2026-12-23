@@ -24,10 +24,9 @@ async function cargarSaloOcr(): Promise<LectorSalo> {
   if (lector) return lector
   if (!carga) {
     carga = (async () => {
-      // Importación no literal: runonweb publica fuentes .ts que el
-      // typecheck estricto de SuitPay no puede tragar.
-      const especificador = 'runonweb/ocr'
-      const mod = (await import(/* @vite-ignore */ especificador)) as {
+      // Alias de Vite: el typecheck no entra a las fuentes .ts de runonweb,
+      // y el navegador sí recibe el módulo resuelto.
+      const mod = (await import('suitpay-runonweb-ocr')) as {
         OCR: ConstructorSalo
       }
       const creado = new mod.OCR({ size: 'small' })

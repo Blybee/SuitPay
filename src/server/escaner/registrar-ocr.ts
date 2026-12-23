@@ -53,11 +53,12 @@ async function escribirCobroOcr(entrada: {
   amount: number
   paymentMethod: string
   transactionCode: string
+  mode: 'ocr' | 'ai'
 }): Promise<'created' | 'already-exists'> {
   const id = dailyPaymentIdForImage(entrada.filePath)
   const payRef = paymentCol().doc(id)
   const enqueue = shouldEnqueueOcrVerification({
-    mode: 'ocr',
+    mode: entrada.mode,
     paymentMethod: entrada.paymentMethod,
     amount: entrada.amount,
   })
@@ -123,6 +124,7 @@ export async function registrarPagoSaloOcr(
     amount: documento.amount,
     paymentMethod: documento.paymentMethod,
     transactionCode: documento.transactionCode,
+    mode: 'ocr',
     data: {
       ...documento,
       createdAt: FieldValue.serverTimestamp(),
@@ -153,6 +155,7 @@ export async function procesarImagenVision(
     amount: documento.amount,
     paymentMethod: documento.paymentMethod,
     transactionCode: documento.transactionCode,
+    mode: 'ocr',
     data: {
       ...documento,
       createdAt: FieldValue.serverTimestamp(),
@@ -173,9 +176,14 @@ export async function registrarPagoGemini(
     imagen.mimeType,
   )
   if (!isRecognizedAmount(parsed.amount)) return 'unrecognized'
-  const id = dailyPaymentIdForImage(filePath)
-  try {
-    await paymentCol().doc(id).create({
+  return escribirCobroOcr({
+    filePath,
+    actor,
+    amount: parsed.amount,
+    paymentMethod: parsed.paymentMethod,
+    transactionCode: parsed.transactionCode,
+    mode: 'ai',
+    data: {
       imageUrl: imagen.gsUri,
       amount: parsed.amount,
       paymentMethod: parsed.paymentMethod,
@@ -191,10 +199,6 @@ export async function registrarPagoGemini(
       sucursal: actor.sucursal,
       source: 'gemini',
       createdAt: FieldValue.serverTimestamp(),
-    })
-    return 'created'
-  } catch (error) {
-    if (isAlreadyExistsError(error)) return 'already-exists'
-    throw error
-  }
+    },
+  })
 }

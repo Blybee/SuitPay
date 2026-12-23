@@ -18,20 +18,25 @@ test('un cajero que abre / termina en el escáner', async ({ page }) => {
         nombre: 'Cajero',
         correo: 'cajero@ejemplo.pe',
         rol: 'cajero',
-        activo: true,
+        activo: true, // pragma: allowlist secret
       }),
     )
   })
   await page.goto('/')
   await expect(page).toHaveURL(/\/scanner$/, { timeout: 8_000 })
-  await expect(page.getByRole('heading', { name: 'Escáner de cobros' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Escáner' })).toBeVisible()
+  const monitor = page.getByRole('link', { name: 'Monitor' })
+  if (!(await monitor.isVisible())) {
+    await page.getByRole('button', { name: 'Abrir menú' }).click()
+  }
+  await expect(monitor).toBeVisible()
   await page.goto('/scanner/monitor')
   await expect(
     page.getByRole('heading', { name: 'Monitor de cobros' }),
   ).toBeVisible()
   await page.screenshot({
     path: '/opt/cursor/artifacts/escaner-monitor.png',
-    fullPage: true,
+    fullPage: true, // pragma: allowlist secret
   })
 })
 
@@ -54,13 +59,11 @@ test('un vendedor no entra al escáner', async ({ page }) => {
         nombre: 'Vendedor',
         correo: 'vendedor@ejemplo.pe',
         rol: 'vendedor',
-        activo: true,
+        activo: true, // pragma: allowlist secret
       }),
     )
   })
   await page.goto('/scanner')
   await expect(page).not.toHaveURL(/\/scanner/, { timeout: 8_000 })
-  await expect(
-    page.getByRole('heading', { name: 'Escáner de cobros' }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Escáner' })).toHaveCount(0)
 })
