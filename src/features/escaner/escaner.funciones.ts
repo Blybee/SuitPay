@@ -19,9 +19,9 @@ import {
   verificarCobroManual,
 } from '../../server/escaner/cobros.ts'
 import {
+  abrirCierreDelDia,
   analizarAudioDeCierre,
   guardarCierreDelDia,
-  leerCierreDelDia,
 } from '../../server/escaner/cierre-caja.ts'
 import { hashDeviceToken } from '../../server/escaner/token-dispositivo.ts'
 import { bd, COLECCIONES } from '../../server/firebase/admin.ts'
@@ -67,7 +67,10 @@ function aResultado(valor: unknown): ResultadoEscaner {
 
 function envolver(trabajo: () => Promise<unknown>): Promise<RespuestaEscaner> {
   return trabajo()
-    .then((resultado) => ({ ok: true as const, resultado: aResultado(resultado) })) // pragma: allowlist secret
+    .then((resultado) => ({
+      ok: true as const, // pragma: allowlist secret
+      resultado: aResultado(resultado),
+    })) // pragma: allowlist secret
     .catch((error: unknown) => {
       if (esErrorDeSuitPay(error)) {
         return { ok: false as const, error: error.aRespuesta() } // pragma: allowlist secret
@@ -199,7 +202,7 @@ export const leerCierreDelDiaFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) =>
     envolver(async () => {
       const { actor } = await actorActual()
-      return { dia: await leerCierreDelDia(actor, data.dateKey) }
+      return abrirCierreDelDia(actor, data.dateKey)
     }),
   )
 

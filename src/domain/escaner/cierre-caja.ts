@@ -93,7 +93,10 @@ export function totalesDeCierre(
   day: EntradaDeCierre,
   transferencias: number,
 ): TotalesDeCierre {
-  const gastosSum = day.gastos.reduce((sum, g) => sum + (Number(g.monto) || 0), 0)
+  const gastosSum = day.gastos.reduce(
+    (sum, g) => sum + (Number(g.monto) || 0),
+    0,
+  )
   const pagosPendientesSum = day.pagosPendientes.reduce(
     (sum, p) => sum + (Number(p.deuda) || 0),
     0,
@@ -110,6 +113,49 @@ export function presentacionDeCobro(
   source: string | undefined,
 ): 'verified' | 'percent' {
   return source === 'yape_notif' ? 'verified' : 'percent'
+}
+
+/**
+ * Al abrir Cierre: si ese día ya tiene cierre guardado, se muestra lo guardado.
+ * Si no, se usa el total de ventas del sistema.
+ */
+export function ventasAlAbrirCierre(entrada: {
+  readonly guardado: number | null
+  readonly sistema: number
+}): number {
+  return entrada.guardado === null ? entrada.sistema : entrada.guardado
+}
+
+/**
+ * El dictado no pisa Ventas: ese valor sale de los comprobantes del día.
+ * Caja, efectivo y gastos sí pueden venir del audio.
+ */
+export function aplicarDictadoDeCierre<T extends { readonly ventas: number }>(
+  actual: T,
+  dictado: {
+    readonly ventas?: number
+    readonly caja: number
+    readonly efectivoDia: number
+    readonly gastos: readonly {
+      readonly descripcion: string
+      readonly monto: number
+    }[]
+  },
+): T & {
+  readonly caja: number
+  readonly efectivoDia: number
+  readonly gastos: readonly {
+    readonly descripcion: string
+    readonly monto: number
+  }[]
+} {
+  return {
+    ...actual,
+    ventas: actual.ventas,
+    caja: dictado.caja,
+    efectivoDia: dictado.efectivoDia,
+    gastos: dictado.gastos,
+  }
 }
 
 export function restanteYape(expiresAtMs: number, nowMs: number): string {

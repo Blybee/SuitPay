@@ -1,4 +1,5 @@
-import { FieldValue } from 'firebase-admin/firestore'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { bd, COLECCIONES } from '../firebase/admin.ts'
 import { fallar } from '../errores.ts'
 import {
@@ -7,6 +8,13 @@ import {
   sanitizarEntradaDeCierre,
 } from '../../domain/escaner/cierre-caja.ts'
 import type { EntradaDeCierre } from '../../domain/escaner/cierre-caja.ts'
+import {
+  comienzoDelDiaEnLima,
+  finExclusivoDelDiaEnLima,
+} from '../../domain/anulacion/ventana.ts'
+import { ventasDelDiaDeSucursalEnSoles } from '../../domain/comprobantes/cierre-por-local.ts'
+import type { ComprobanteParaVentasDeCierre } from '../../domain/comprobantes/cierre-por-local.ts'
+import { esLocal } from '../../domain/locales/mapa.ts'
 import type { ActorDeCaja } from './actor.ts'
 import {
   dictadoDeCierreVacio,
@@ -21,6 +29,7 @@ import { llamarGeminiConPartes } from '../asistencia/cliente-modelo.ts'
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 const AUDIO_MAX_BYTES = 4_000_000
+const PAGINA_COMPROBANTES = 300
 
 function cierreCol() {
   return bd().collection(COLECCIONES.cierresDeCaja)
@@ -41,6 +50,61 @@ export async function leerCierreDelDia(
   const raw = (days as Record<string, unknown>)[dateKey]
   if (!raw || typeof raw !== 'object') return null
   return sanitizarEntradaDeCierre(raw)
+}
+
+export async function ventasDelSistemaParaCierre(
+  actor: ActorDeCaja,
+  dateKey: string,
+): Promise<number> {
+  if (!FECHA.test(dateKey)) fallar('peticion_invalida', { campo: 'dateKey' })
+  const desde = comienzoDelDiaEnLima(dateKey)
+  const hasta = finExclusivoDelDiaEnLima(dateKey)
+  const items: ComprobanteParaVentasDeCierre[] = []
+  let cursor: QueryDocumentSnapshot | undefined
+  for (;;) {
+    let consulta = bd()
+      .collection(COLECCIONES.comprobantes)
+      .where('emitidoEn', '>=', Timestamp.fromDate(desde))
+      .where('emitidoEn', '<', Timestamp.fromDate(hasta))
+      .orderBy('emitidoEn', 'asc')
+      .select('tipoDocumento', 'estado', 'total', 'local', 'emitidoEn')
+      .limit(PAGINA_COMPROBANTES)
+    if (cursor !== undefined) consulta = consulta.startAfter(cursor)
+    const pagina = await consulta.get()
+    for (const documento of pagina.docs) {
+      const datos = documento.data()
+      const emitido = datos['emitidoEn']
+      items.push({
+        estado: typeof datos['estado'] === 'string' ? datos['estado'] : '',
+        tipoDocumento:
+          typeof datos['tipoDocumento'] === 'string'
+            ? datos['tipoDocumento']
+            : '',
+        total: typeof datos['total'] === 'number' ? datos['total'] : 0,
+        local: esLocal(datos['local']) ? datos['local'] : null,
+        emitidoEn:
+          emitido instanceof Timestamp ? emitido.toDate() : new Date(0),
+      })
+    }
+    if (pagina.size < PAGINA_COMPROBANTES) break
+    cursor = pagina.docs.at(-1)
+  }
+  return ventasDelDiaDeSucursalEnSoles(items, actor.sucursal, dateKey)
+}
+
+export async function abrirCierreDelDia(
+  actor: ActorDeCaja,
+  dateKey: string,
+): Promise<{
+  readonly dia: EntradaDeCierre | null
+  readonly ventasDelSistema: number
+}> {
+  const dia = await leerCierreDelDia(actor, dateKey)
+  if (dia !== null) return { dia, ventasDelSistema: dia.ventas }
+  return {
+    dia: null,
+    ventasDelSistema: await ventasDelSistemaParaCierre(actor, dateKey),
+  }
 }
 
 export async function guardarCierreDelDia(
