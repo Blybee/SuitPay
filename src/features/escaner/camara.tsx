@@ -112,7 +112,7 @@ export function CapturaDeComprobante({
               type="button"
               onClick={() => void confirmar()}
               disabled={confirmando}
-              className="w-full rounded-lg border-2 border-papel bg-tinta py-4 font-semibold text-papel disabled:opacity-50"
+              className="w-full rounded-lg bg-papel py-4 font-semibold text-tinta disabled:opacity-50"
             >
               {confirmando ? 'Preparando…' : 'Confirmar y procesar'}
             </button>

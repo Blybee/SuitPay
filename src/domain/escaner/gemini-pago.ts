@@ -1,4 +1,5 @@
 import type { PaymentMethod } from './parsear-pago.ts'
+import { porcentajeDeConfianza } from './confianza.ts'
 import { isRecognizedAmount } from './monto.ts'
 
 export const METODOS_DE_PAGO: readonly PaymentMethod[] = [
@@ -90,7 +91,7 @@ export function normalizarResultadoGemini(valor: unknown): ResultadoGeminiPago {
     paymentTime,
     destinatario,
     destinatarioIdentificado,
-    confidence: Math.round((aciertos / 4) * 100),
+    confidence: porcentajeDeConfianza(Math.round((aciertos / 4) * 100)),
     rawText: String(datos.rawText ?? '').trim(),
   }
 }
