@@ -5,7 +5,7 @@
  *
  * PowerShell, con ADC o emulador:
  *
- *   $env:GOOGLE_CLOUD_PROJECT="blayblocklabs-antrax"
+ *   $env:GOOGLE_CLOUD_PROJECT="<project-id>"
  *   node scripts/caducar-trazas.mjs
  *
  * Emulador:
@@ -17,17 +17,14 @@
 
 import { initializeApp, getApps, applicationDefault } from 'firebase-admin/app'
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { exigirProjectId } from './proyecto-firebase.mjs'
 
 const DIA = 24 * 60 * 60 * 1000
 const VIDA_CAPTURA = 7 * DIA
 const VIDA_REVISION_PENDIENTE = 14 * DIA
 const VIDA_LOTE = 3 * DIA
 
-const projectId =
-  process.env.GOOGLE_CLOUD_PROJECT ??
-  process.env.GCLOUD_PROJECT ??
-  process.env.VITE_FIREBASE_PROJECT_ID ??
-  'blayblocklabs-antrax'
+const projectId = exigirProjectId()
 
 if (getApps().length === 0) {
   initializeApp({ credential: applicationDefault(), projectId })

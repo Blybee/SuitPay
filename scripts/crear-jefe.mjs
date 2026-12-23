@@ -4,7 +4,7 @@
  * Uso (PowerShell), con ADC o GOOGLE_APPLICATION_CREDENTIALS:
  *
  *   $env:JEFE_CONTRASENA="cambia-esto-ya"
- *   $env:GOOGLE_CLOUD_PROJECT="blayblocklabs-antrax"
+ *   $env:GOOGLE_CLOUD_PROJECT="<project-id>"
  *   node scripts/crear-jefe.mjs
  *
  * El correo por omisión es jefe@suitpay.pe. La contraseña no se guarda en el
@@ -14,15 +14,12 @@
 import { initializeApp, getApps, applicationDefault } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { exigirProjectId } from './proyecto-firebase.mjs'
 
+const projectId = exigirProjectId()
 const correo = process.env.JEFE_CORREO ?? 'jefe@suitpay.pe'
 const contrasena = process.env.JEFE_CONTRASENA
 const nombre = process.env.JEFE_NOMBRE ?? 'Jefe'
-const projectId =
-  process.env.GOOGLE_CLOUD_PROJECT ??
-  process.env.GCLOUD_PROJECT ??
-  process.env.VITE_FIREBASE_PROJECT_ID ??
-  'blayblocklabs-antrax'
 
 if (!contrasena) {
   console.error('Falta JEFE_CONTRASENA en el entorno.')

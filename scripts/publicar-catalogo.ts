@@ -2,7 +2,7 @@
  * Publica un export JSON de la tienda virtual en Firestore cloud
  * (misma lógica que T081, formato `json_tienda`).
  *
- *   $env:GOOGLE_CLOUD_PROJECT="blayblocklabs-antrax"
+ *   $env:GOOGLE_CLOUD_PROJECT="<project-id>"
  *   npx tsx scripts/publicar-catalogo.ts ruta/al/export.json
  *
  * El catálogo vivo se carga en `/administracion/catalogo` desde el PDF de
@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { AlmacenDeCatalogoFirestore } from '../src/server/catalogo/almacen-firestore.ts'
 import { importarCatalogo } from '../src/server/catalogo/importar.ts'
+import { exigirProjectId } from './proyecto-firebase.mjs'
 
 const archivo = process.argv[2]
 if (archivo === undefined || archivo.trim().length === 0) {
@@ -24,8 +25,7 @@ if (archivo === undefined || archivo.trim().length === 0) {
   process.exit(1)
 }
 
-process.env['GOOGLE_CLOUD_PROJECT'] ??=
-  process.env['GCLOUD_PROJECT'] ?? 'blayblocklabs-antrax'
+process.env['GOOGLE_CLOUD_PROJECT'] = exigirProjectId()
 
 const contenido = await readFile(resolve(archivo), 'utf8')
 const resumen = await importarCatalogo(new AlmacenDeCatalogoFirestore(), {
