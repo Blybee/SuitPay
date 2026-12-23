@@ -56,13 +56,32 @@ function verificacionBajoVenta(estado: string): string {
   return `verificación ${estado}`
 }
 
+function LineaSecundariaDeTarjeta({
+  pago,
+  mostrarSucursal,
+}: {
+  readonly pago: FilaDePagoRecibido
+  readonly mostrarSucursal: boolean
+}) {
+  const datos = datosSecundariosDeTarjeta(pago, mostrarSucursal)
+  return (
+    <div className="mt-2 flex flex-wrap gap-x-1 gap-y-1 text-sm text-desvaida">
+      {datos.map((dato, indice) => (
+        <span key={`${pago.id}-${dato}`} className="whitespace-nowrap">
+          {indice < datos.length - 1 ? `${dato} · ` : dato}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function datosSecundariosDeTarjeta(
   pago: FilaDePagoRecibido,
   mostrarSucursal: boolean,
 ): readonly string[] {
   const datos = [etiquetaDeOrigen(pago.origen)]
   if (pago.pagador !== null) datos.push(pago.pagador)
-  datos.push(pago.estadoVerificacion)
+  datos.push(verificacionBajoVenta(pago.estadoVerificacion))
   if (mostrarSucursal) datos.push(nombreDeSucursal(pago.sucursal))
   return datos
 }
@@ -103,7 +122,7 @@ function AccionesDePago({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-end gap-1">
+      <div className="flex flex-nowrap items-center justify-end gap-1">
         {puedeConfirmar ? (
           <Boton
             tamano="compacto"
@@ -425,18 +444,10 @@ export function ListaPagosRecibidos({
                     {montoVisible(pago.montoSoles)}
                   </p>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-1 gap-y-1 text-sm text-desvaida">
-                  {datosSecundariosDeTarjeta(pago, mostrarSucursal).map(
-                    (dato, indice) => (
-                      <span
-                        key={`${pago.id}-${dato}`}
-                        className="whitespace-nowrap"
-                      >
-                        {indice > 0 ? ` · ${dato}` : dato}
-                      </span>
-                    ),
-                  )}
-                </div>
+                <LineaSecundariaDeTarjeta
+                  pago={pago}
+                  mostrarSucursal={mostrarSucursal}
+                />
                 <div className="mt-2">
                   {pago.vinculo.ventaEtiqueta !== null ? (
                     <div>{pago.vinculo.ventaEtiqueta}</div>
@@ -498,7 +509,9 @@ export function ListaPagosRecibidos({
                     Verificación
                   </th>
                   <th className="px-1 py-2">Venta</th>
-                  <th className="whitespace-nowrap px-1 py-2">Revisión</th>
+                  <th className="w-[17.5rem] whitespace-nowrap px-2 py-2">
+                    Revisión
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -548,14 +561,14 @@ export function ListaPagosRecibidos({
                       <div
                         className={
                           mostrarSucursal
-                            ? 'whitespace-nowrap text-desvaida min-[1600px]:hidden'
-                            : 'whitespace-nowrap text-desvaida min-[1366px]:hidden'
+                            ? 'text-desvaida min-[1600px]:hidden'
+                            : 'text-desvaida min-[1366px]:hidden'
                         }
                       >
                         {verificacionBajoVenta(pago.estadoVerificacion)}
                       </div>
                     </td>
-                    <td className="px-2 py-2">
+                    <td className="w-[17.5rem] whitespace-nowrap px-2 py-2">
                       <AccionesDePago
                         pago={pago}
                         ventas={ventas}

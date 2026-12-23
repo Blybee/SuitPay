@@ -225,8 +225,71 @@ describe('ListaPagosRecibidos', () => {
     const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
     const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
     expect(tarjeta).not.toBeNull()
-    expect(tarjeta?.textContent).toContain('Aviso Yape · Ana Demo · confirmada')
+    expect(tarjeta?.textContent).toContain(
+      'Aviso Yape · Ana Demo · verificación confirmada',
+    )
     expect(tarjeta?.textContent).not.toContain('Aviso Yape Ana Demo')
+    expect(
+      within(tarjeta as HTMLElement).getByText('verificación confirmada'),
+    ).toBeVisible()
+    expect(within(tarjeta as HTMLElement).queryByText('confirmada')).toBeNull()
+  })
+
+  it('la tarjeta etiqueta la verificación pendiente', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[{ ...pagoLampa, estadoVerificacion: 'pendiente' }]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
+    const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
+    expect(tarjeta).not.toBeNull()
+    expect(
+      within(tarjeta as HTMLElement).getByText('verificación pendiente'),
+    ).toBeVisible()
+    expect(within(tarjeta as HTMLElement).queryByText('pendiente')).toBeNull()
+  })
+
+  it('el separador de la tarjeta queda unido al dato anterior', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[pagoLampa]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        mostrarSucursal
+        filtroTienda="todas"
+        onCambiarFiltroTienda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
+    const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
+    expect(tarjeta).not.toBeNull()
+    const linea = (tarjeta as HTMLElement).querySelector('.mt-2.flex.flex-wrap')
+    expect(linea).not.toBeNull()
+    const partes = [...(linea as HTMLElement).querySelectorAll('span')].map(
+      (span) => span.textContent ?? '',
+    )
+    expect(partes).toEqual([
+      'Aviso Yape · ',
+      'Ana Demo · ',
+      'verificación confirmada · ',
+      'Lampa',
+    ])
+    expect(partes.some((parte) => parte.trimStart().startsWith('·'))).toBe(
+      false, // pragma: allowlist secret
+    )
   })
 
   it('la tarjeta del jefe incluye la sucursal tras el último ·', () => {
@@ -249,7 +312,7 @@ describe('ListaPagosRecibidos', () => {
     const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
     expect(tarjeta).not.toBeNull()
     expect(tarjeta?.textContent).toContain(
-      'Aviso Yape · Ana Demo · confirmada · Lampa',
+      'Aviso Yape · Ana Demo · verificación confirmada · Lampa',
     )
     expect(tarjeta?.textContent).not.toContain('confirmada Lampa')
   })
