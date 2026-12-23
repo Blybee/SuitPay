@@ -170,6 +170,16 @@ describe('TableroWhatsApp', () => {
     expect(texto).not.toContain('no_marcada_pago')
   })
 
+  it('a ancho de tableta el cajero no parte las tarjetas en dos columnas', async () => {
+    listar.mockResolvedValue({ ok: true, resultado: [fotoPago] })
+    const { container } = render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    const rejilla = container.querySelector('[data-rejilla-fotos]')
+    expect(rejilla).not.toBeNull()
+    expect(rejilla?.className).not.toMatch(/(?:^|\s)md:grid-cols-2(?:\s|$)/)
+    expect(rejilla?.className).toMatch(/(?:^|\s)lg:grid-cols-2(?:\s|$)/)
+  })
+
   it('el jefe sin fotos de un filtro no ve el texto del cajero', async () => {
     const usuario = userEvent.setup()
     rolActual = 'jefe'

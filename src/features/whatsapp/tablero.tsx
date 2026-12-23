@@ -174,7 +174,7 @@ export function TableroWhatsApp() {
   useEffect(() => {
     void leerSucursalDeCajaFn().then((respuesta) => {
       const valor =
-        respuesta.ok &&
+        respuesta?.ok &&
         respuesta.resultado &&
         typeof respuesta.resultado === 'object' &&
         'sucursal' in respuesta.resultado
@@ -184,7 +184,7 @@ export function TableroWhatsApp() {
     })
     void cargadorWhatsAppDisponibleFn().then((respuesta) => {
       const disponible =
-        respuesta.ok &&
+        respuesta?.ok &&
         respuesta.resultado &&
         typeof respuesta.resultado === 'object' &&
         'disponible' in respuesta.resultado &&
@@ -436,7 +436,14 @@ export function TableroWhatsApp() {
       ) : null}
 
       {carga === 'listo' && columnas.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div
+          data-rejilla-fotos=""
+          className={
+            puedeMarcar
+              ? 'grid grid-cols-1 gap-3 lg:grid-cols-2'
+              : 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3'
+          }
+        >
           {columnas.map(([clave, lista]) => {
             const cabeza = lista[0]
             const titulo = tituloClienteFoto(cabeza?.nombrePerfil ?? '')
