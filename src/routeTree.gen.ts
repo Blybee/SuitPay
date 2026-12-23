@@ -30,6 +30,8 @@ import { Route as CotizacionesIndexRouteImport } from './routes/cotizaciones/ind
 import { Route as FicharSucursalRouteImport } from './routes/fichar.$sucursal'
 import { Route as ScannerIndexRouteImport } from './routes/scanner/index'
 import { Route as ScannerMonitorRouteImport } from './routes/scanner/monitor'
+import { Route as ScannerWhatsappRouteImport } from './routes/scanner/whatsapp'
+import { Route as ApiWhatsappWebhookRouteImport } from './routes/api/whatsapp/webhook'
 import { Route as ApiYapeIngestRouteImport } from './routes/api/yape/ingest'
 
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +144,16 @@ const ScannerMonitorRoute = ScannerMonitorRouteImport.update({
   path: '/scanner/monitor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScannerWhatsappRoute = ScannerWhatsappRouteImport.update({
+  id: '/scanner/whatsapp',
+  path: '/scanner/whatsapp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWhatsappWebhookRoute = ApiWhatsappWebhookRouteImport.update({
+  id: '/api/whatsapp/webhook',
+  path: '/api/whatsapp/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYapeIngestRoute = ApiYapeIngestRouteImport.update({
   id: '/api/yape/ingest',
   path: '/api/yape/ingest',
@@ -166,10 +178,12 @@ export interface FileRoutesByFullPath {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/whatsapp': typeof ScannerWhatsappRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
   '/scanner/': typeof ScannerIndexRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRoutesByTo {
@@ -189,10 +203,12 @@ export interface FileRoutesByTo {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/whatsapp': typeof ScannerWhatsappRoute
   '/administracion': typeof AdministracionIndexRoute
   '/comprobantes': typeof ComprobantesIndexRoute
   '/cotizaciones': typeof CotizacionesIndexRoute
   '/scanner': typeof ScannerIndexRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRoutesById {
@@ -214,10 +230,12 @@ export interface FileRoutesById {
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
   '/scanner/monitor': typeof ScannerMonitorRoute
+  '/scanner/whatsapp': typeof ScannerWhatsappRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
   '/scanner/': typeof ScannerIndexRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRouteTypes {
@@ -240,10 +258,12 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/whatsapp'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
     | '/scanner/'
+    | '/api/whatsapp/webhook'
     | '/api/yape/ingest'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -263,10 +283,12 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/whatsapp'
     | '/administracion'
     | '/comprobantes'
     | '/cotizaciones'
     | '/scanner'
+    | '/api/whatsapp/webhook'
     | '/api/yape/ingest'
   id:
     | '__root__'
@@ -287,10 +309,12 @@ export interface FileRouteTypes {
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
     | '/scanner/monitor'
+    | '/scanner/whatsapp'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
     | '/scanner/'
+    | '/api/whatsapp/webhook'
     | '/api/yape/ingest'
   fileRoutesById: FileRoutesById
 }
@@ -303,9 +327,11 @@ export interface RootRouteChildren {
   FicharRoute: typeof FicharRouteWithChildren
   ComprobantesComprobanteIdRoute: typeof ComprobantesComprobanteIdRoute
   ScannerMonitorRoute: typeof ScannerMonitorRoute
+  ScannerWhatsappRoute: typeof ScannerWhatsappRoute
   ComprobantesIndexRoute: typeof ComprobantesIndexRoute
   CotizacionesIndexRoute: typeof CotizacionesIndexRoute
   ScannerIndexRoute: typeof ScannerIndexRoute
+  ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
   ApiYapeIngestRoute: typeof ApiYapeIngestRoute
 }
 
@@ -458,6 +484,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScannerMonitorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/scanner/whatsapp': {
+      id: '/scanner/whatsapp'
+      path: '/scanner/whatsapp'
+      fullPath: '/scanner/whatsapp'
+      preLoaderRoute: typeof ScannerWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/whatsapp/webhook': {
+      id: '/api/whatsapp/webhook'
+      path: '/api/whatsapp/webhook'
+      fullPath: '/api/whatsapp/webhook'
+      preLoaderRoute: typeof ApiWhatsappWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/yape/ingest': {
       id: '/api/yape/ingest'
       path: '/api/yape/ingest'
@@ -515,9 +555,11 @@ const rootRouteChildren: RootRouteChildren = {
   FicharRoute: FicharRouteWithChildren,
   ComprobantesComprobanteIdRoute: ComprobantesComprobanteIdRoute,
   ScannerMonitorRoute: ScannerMonitorRoute,
+  ScannerWhatsappRoute: ScannerWhatsappRoute,
   ComprobantesIndexRoute: ComprobantesIndexRoute,
   CotizacionesIndexRoute: CotizacionesIndexRoute,
   ScannerIndexRoute: ScannerIndexRoute,
+  ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
   ApiYapeIngestRoute: ApiYapeIngestRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,7 +1,10 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { storage, storageBucketDelEntorno } from '../firebase/admin.ts'
 import { fallar } from '../errores.ts'
-import { dailyPaymentIdForImage, isAlreadyExistsError } from '../../domain/escaner/id-pago.ts'
+import {
+  dailyPaymentIdForImage,
+  isAlreadyExistsError,
+} from '../../domain/escaner/id-pago.ts'
 import { documentoDesdeTextoOcr } from '../../domain/escaner/documento-ocr.ts'
 import { porcentajeDeConfianza } from '../../domain/escaner/confianza.ts'
 import { shouldEnqueueOcrVerification } from '../../domain/escaner/yape-match.ts'
@@ -13,6 +16,7 @@ import { paymentCol, pendingCol } from './yape-repo.ts'
 import { openYapePending } from './yape-pendientes.ts'
 import { leerTextoConVision } from './vision.ts'
 import { analizarImagenDePago } from './gemini.ts'
+import { horaPagoORecepcion } from '../../domain/whatsapp/presentacion.ts'
 
 const RAW_TEXT_MAX = 20_000
 const RUTA_SALO = /^scanner-salo\/([^/]+)\/([^/]+)$/
@@ -37,7 +41,8 @@ async function exigirImagen(filePath: string): Promise<{
   const [bytes] = await archivo.download()
   const [meta] = await archivo.getMetadata()
   const mimeType =
-    typeof meta.contentType === 'string' && meta.contentType.startsWith('image/')
+    typeof meta.contentType === 'string' &&
+    meta.contentType.startsWith('image/')
       ? meta.contentType
       : 'image/jpeg'
   return {
@@ -47,7 +52,7 @@ async function exigirImagen(filePath: string): Promise<{
   }
 }
 
-async function escribirCobroOcr(entrada: {
+export async function escribirCobroOcr(entrada: {
   filePath: string
   data: Record<string, unknown>
   actor: ActorDeCaja
@@ -199,6 +204,123 @@ export async function registrarPagoGemini(
       userId: actor.uid,
       sucursal: actor.sucursal,
       source: 'gemini',
+      createdAt: FieldValue.serverTimestamp(),
+    },
+  })
+}
+
+const RUTA_WHATSAPP = /^whatsapp\/(lampa|paruro|sin-tienda)\/([^/]+)$/
+
+/**
+ * Misma lectura Gemini que `registrarPagoGemini`, para una foto ya bajada
+ * (WhatsApp). No duplica el modelo: llama a `analizarImagenDePago`.
+ */
+export async function registrarPagoGeminiDesdeBytes(
+  actor: ActorDeCaja,
+  filePath: string,
+  bytes: Buffer,
+  mimeType: string,
+  imageUrl: string,
+  source: string,
+  timestampUnix = 0,
+): Promise<'created' | 'already-exists' | 'unrecognized'> {
+  if (!RUTA_WHATSAPP.test(filePath)) {
+    fallar('peticion_invalida', { campo: 'filePath' })
+  }
+  if (
+    process.env.FIRESTORE_EMULATOR_HOST &&
+    process.env.ASISTENCIA_SIMULADA === 'true'
+  ) {
+    return escribirCobroOcr({
+      filePath,
+      actor,
+      amount: 18.5,
+      paymentMethod: 'plin',
+      transactionCode: 'WA-SIM',
+      mode: 'ai',
+      data: {
+        imageUrl,
+        amount: 18.5,
+        paymentMethod: 'plin',
+        transactionCode: 'WA-SIM',
+        paymentTime: horaPagoORecepcion('', timestampUnix),
+        destinatario: '',
+        destinatarioIdentificado: false, // pragma: allowlist secret
+        manualVerified: false, // pragma: allowlist secret
+        ocrRawText: 'simulado-emulador',
+        confidence: porcentajeDeConfianza(1),
+        paymentDate: getPeruDateString(),
+        userId: actor.uid,
+        sucursal: actor.sucursal,
+        source,
+        createdAt: FieldValue.serverTimestamp(),
+      },
+    })
+  }
+  const parsed: ResultadoGeminiPago = await analizarImagenDePago(
+    bytes,
+    mimeType,
+  )
+  if (!isRecognizedAmount(parsed.amount)) return 'unrecognized'
+  return escribirCobroOcr({
+    filePath,
+    actor,
+    amount: parsed.amount,
+    paymentMethod: parsed.paymentMethod,
+    transactionCode: parsed.transactionCode,
+    mode: 'ai',
+    data: {
+      imageUrl,
+      amount: parsed.amount,
+      paymentMethod: parsed.paymentMethod,
+      transactionCode: parsed.transactionCode,
+      paymentTime: horaPagoORecepcion(parsed.paymentTime, timestampUnix),
+      destinatario: parsed.destinatario,
+      destinatarioIdentificado: parsed.destinatarioIdentificado,
+      manualVerified: false, // pragma: allowlist secret
+      ocrRawText: parsed.rawText,
+      confidence: porcentajeDeConfianza(parsed.confidence),
+      paymentDate: getPeruDateString(),
+      userId: actor.uid,
+      sucursal: actor.sucursal,
+      source,
+      createdAt: FieldValue.serverTimestamp(),
+    },
+  })
+}
+
+/**
+ * Misma tubería Vision + `documentoDesdeTextoOcr` que `procesarImagenVision`.
+ */
+export async function procesarImagenVisionDesdeTexto(
+  actor: ActorDeCaja,
+  filePath: string,
+  texto: string,
+  imageUrl: string,
+  source: string,
+  timestampUnix = 0,
+): Promise<'created' | 'already-exists' | 'unrecognized'> {
+  if (!RUTA_WHATSAPP.test(filePath)) {
+    fallar('peticion_invalida', { campo: 'filePath' })
+  }
+  const documento = documentoDesdeTextoOcr({
+    texto,
+    imageUrl,
+    userId: actor.uid,
+    sucursal: actor.sucursal,
+  })
+  if (documento === null) return 'unrecognized'
+  return escribirCobroOcr({
+    filePath,
+    actor,
+    amount: documento.amount,
+    paymentMethod: documento.paymentMethod,
+    transactionCode: documento.transactionCode,
+    mode: 'ocr',
+    data: {
+      ...documento,
+      paymentTime: horaPagoORecepcion(documento.paymentTime, timestampUnix),
+      source,
       createdAt: FieldValue.serverTimestamp(),
     },
   })

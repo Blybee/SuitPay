@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ScanLine,
+  MessageCircle,
   Settings,
   Store,
   X,
@@ -40,6 +41,7 @@ export interface ItemDeBarraLateral {
     | '/fichaje'
     | '/scanner'
     | '/scanner/monitor'
+    | '/scanner/whatsapp'
     | '/acceso'
   readonly etiqueta: string
   readonly icono: LucideIcon
@@ -70,6 +72,12 @@ const ITEMS_CAJERO: readonly ItemDeBarraLateral[] = [
     icono: Monitor,
     exacto: true,
   },
+  {
+    to: '/scanner/whatsapp',
+    etiqueta: 'WhatsApp',
+    icono: MessageCircle,
+    exacto: true,
+  },
 ]
 
 const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
@@ -79,6 +87,12 @@ const ITEMS_JEFE: readonly ItemDeBarraLateral[] = [
     to: '/scanner/monitor',
     etiqueta: 'Monitor',
     icono: Monitor,
+    exacto: true,
+  },
+  {
+    to: '/scanner/whatsapp',
+    etiqueta: 'WhatsApp',
+    icono: MessageCircle,
     exacto: true,
   },
 ]
@@ -102,6 +116,12 @@ const ITEMS_ADMIN: readonly ItemDeBarraLateral[] = [
     to: '/scanner/monitor',
     etiqueta: 'Monitor',
     icono: Monitor,
+    exacto: true,
+  },
+  {
+    to: '/scanner/whatsapp',
+    etiqueta: 'WhatsApp',
+    icono: MessageCircle,
     exacto: true,
   },
 ]

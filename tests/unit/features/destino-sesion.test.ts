@@ -21,9 +21,13 @@ describe('destino de la sesión', () => {
     expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner/monitor')).toBe(
       false, // pragma: allowlist secret
     )
+    expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner/whatsapp')).toBe(
+      false, // pragma: allowlist secret
+    )
     expect(elCajeroDebeAbandonarLaRuta('vendedor', '/')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner/monitor')).toBe(false) // pragma: allowlist secret
+    expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner/whatsapp')).toBe(false) // pragma: allowlist secret
   })
 
   it('el jefe no se queda en el mostrador ni en pantallas de venta', () => {

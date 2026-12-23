@@ -92,6 +92,31 @@ await crearUsuario(
   'cajero',
   'lampa',
 )
+await crearUsuario(
+  'cajero-paruro',
+  'cajero.paruro@suitpay.local',
+  'cajero123',
+  'Cajero Paruro',
+  'cajero',
+  'paruro',
+)
+await crearUsuario(
+  'jefe-demo',
+  'jefe@suitpay.local',
+  'jefe1234',
+  'Jefe Demo',
+  'jefe',
+  'lampa',
+)
+
+await db.collection('whatsapp_numeros').doc('demo-phone-lampa').set({
+  sucursal: 'lampa',
+  nota: 'ficticio de prueba; no es un phone_number_id real',
+})
+await db.collection('whatsapp_numeros').doc('demo-phone-paruro').set({
+  sucursal: 'paruro',
+  nota: 'ficticio de prueba; no es un phone_number_id real',
+})
 
 const productos = [
   { codigo: 'TUB-PVC-12', descripcion: 'TUBO PVC 1/2 PULGADA X 3M', unidad: 'UND', precio: 1250, activo: true },
