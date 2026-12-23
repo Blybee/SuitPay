@@ -34,7 +34,10 @@ export function CampoFecha({
       placeholder="dd/mm/aaaa"
       spellCheck={false} // pragma: allowlist secret
       variante="en-linea"
-      className={className}
+      superficie="papel"
+      className={['rounded-full !border-borde bg-papel', className]
+        .filter((cada) => typeof cada === 'string')
+        .join(' ')}
       value={texto}
       onChange={(evento) => {
         const siguiente = evento.target.value

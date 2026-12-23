@@ -109,9 +109,103 @@ describe('ListaPagosRecibidos', () => {
       />,
     )
 
+    expect(screen.getByText('Cargando pagos…')).toBeVisible()
     expect(screen.queryByText('YAPE25')).toBeNull()
     expect(screen.queryByText('0')).toBeNull()
     expect(screen.queryByText('1 pago')).toBeNull()
+  })
+
+  it('sin venta no repite el guion junto a «sin venta»', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[
+          {
+            ...pagoLampa,
+            pagador: 'Luis Demo',
+            vinculo: {
+              estado: 'sin_propuesta',
+              certeza: null,
+              ambiguo: false, // pragma: allowlist secret
+              ventaPropuestaId: null,
+              ventaVinculadaId: null,
+              ventaEtiqueta: null,
+            },
+          },
+        ]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tabla = screen.getByRole('table')
+    const fila = within(tabla).getByText('YAPE25').closest('tr')
+    expect(fila).not.toBeNull()
+    expect(within(fila as HTMLElement).getByText('sin venta')).toBeVisible()
+    expect(within(fila as HTMLElement).queryByText('—')).toBeNull()
+
+    const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
+    const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
+    expect(tarjeta).not.toBeNull()
+    expect(within(tarjeta as HTMLElement).getByText('sin venta')).toBeVisible()
+    expect(within(tarjeta as HTMLElement).queryByText('—')).toBeNull()
+  })
+
+  it('la celda de venta conserva la verificación cuando la columna no cabe', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[pagoLampa]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tabla = screen.getByRole('table')
+    const fila = within(tabla).getByText('YAPE25').closest('tr')
+    expect(fila).not.toBeNull()
+    const celdas = (fila as HTMLElement).querySelectorAll('td')
+    const venta = celdas[celdas.length - 2]
+    expect(venta).toBeDefined()
+    expect(within(venta as HTMLElement).getByText('confirmada')).toBeVisible()
+    expect(within(venta as HTMLElement).getByText('NVL-21')).toBeVisible()
+  })
+
+  it('un cobro ya vinculado sigue ofreciendo Vincular para reasignar', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[
+          {
+            ...pagoLampa,
+            vinculo: {
+              estado: 'confirmado',
+              certeza: 'alta',
+              ambiguo: false, // pragma: allowlist secret
+              ventaPropuestaId: 'venta-1',
+              ventaVinculadaId: 'venta-1',
+              ventaEtiqueta: 'NVL-21',
+            },
+          },
+        ]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tabla = screen.getByRole('table')
+    expect(within(tabla).getByText('vinculado')).toBeVisible()
+    expect(within(tabla).getByRole('button', { name: 'Vincular' })).toBeVisible()
+    expect(within(tabla).queryByRole('button', { name: 'Confirmar' })).toBeNull()
   })
 
   it('el cajero no ve la columna Sucursal; el jefe ve Lampa', () => {
@@ -217,6 +311,10 @@ describe('ListaPagosRecibidos', () => {
       />,
     )
 
-    expect(screen.getByText('1 pago')).toBeInTheDocument()
+    const contadores = screen.getAllByText('1 pago')
+    expect(contadores).toHaveLength(2)
+    expect(contadores.some((nodo) => nodo.className.includes('lg:hidden'))).toBe(
+      true,
+    )
   })
 })

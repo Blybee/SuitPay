@@ -148,8 +148,8 @@ export function degradacionPrincipal(
 }
 
 /**
- * En Pagos recibidos el cajero no emite ni guarda cotizaciones.
- * La banda de red de esa ruta habla de leer cobros, no del mostrador.
+ * En Pagos recibidos el aviso de red vive en la tarjeta de la página,
+ * junto a Reintentar. La banda global no se repite ahí.
  */
 export function degradacionParaRuta(
   degradacion: Degradacion | null,
@@ -159,11 +159,8 @@ export function degradacionParaRuta(
   if (degradacion.causa !== 'red' || pathname !== '/scanner/pagos') {
     return degradacion
   }
-  return {
-    ...degradacion,
-    capacidadPerdida: 'Sin conexión: no se pueden leer los pagos recibidos.',
-    loQueSiFunciona: 'Cuando vuelva la red, pulsa Reintentar.',
-  }
+  // La tarjeta de la página ya muestra el aviso y Reintentar.
+  return null
 }
 
 export function estaDegradado(estado: AlmacenDeDegradacion): boolean {

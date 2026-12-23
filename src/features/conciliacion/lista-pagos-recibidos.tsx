@@ -87,7 +87,7 @@ function AccionesDePago({
 
   return (
     <div>
-      <div className="flex flex-nowrap items-center gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1">
         {puedeConfirmar ? (
           <Boton
             tamano="compacto"
@@ -303,6 +303,8 @@ export function ListaPagosRecibidos({
               onChange={(e) => onCambiarBusqueda(e.target.value)}
               placeholder="Buscar"
               variante="en-linea"
+              superficie="papel"
+              className="rounded-full !border-borde bg-papel"
             />
           </div>
           {mostrarContador ? (
@@ -311,6 +313,11 @@ export function ListaPagosRecibidos({
             </p>
           ) : null}
         </div>
+        {mostrarContador ? (
+          <p className="mt-2 font-mono text-sm font-bold lg:hidden">
+            {filtrados.length} {unidad}
+          </p>
+        ) : null}
       </search>
 
       {error !== null ? (
@@ -337,12 +344,12 @@ export function ListaPagosRecibidos({
           aria-busy="true"
           aria-live="polite"
         >
-          <p className="sr-only">Cargando pagos</p>
+          <p className="mb-3 text-sm font-bold text-tinta">Cargando pagos…</p>
           <div className="flex flex-col gap-3">
             {[0, 1, 2].map((fila) => (
               <div
                 key={fila}
-                className="h-11 animate-pulse rounded-xl bg-mesa motion-reduce:animate-none"
+                className="h-11 animate-pulse rounded-xl border border-borde bg-[#F3F4F6] motion-reduce:animate-none"
               />
             ))}
           </div>
@@ -402,16 +409,26 @@ export function ListaPagosRecibidos({
                     {montoVisible(pago.montoSoles)}
                   </p>
                 </div>
-                <p className="mt-2 text-sm text-desvaida">
-                  {etiquetaDeOrigen(pago.origen)}
-                  {pago.pagador !== null ? ` · ${pago.pagador}` : ''}
-                  {` · ${pago.estadoVerificacion}`}
-                  {mostrarSucursal
-                    ? ` · ${nombreDeSucursal(pago.sucursal)}`
-                    : ''}
-                </p>
+                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm text-desvaida">
+                  <span className="whitespace-nowrap">
+                    {etiquetaDeOrigen(pago.origen)}
+                  </span>
+                  {pago.pagador !== null ? (
+                    <span className="whitespace-nowrap">{pago.pagador}</span>
+                  ) : null}
+                  <span className="whitespace-nowrap">
+                    {pago.estadoVerificacion}
+                  </span>
+                  {mostrarSucursal ? (
+                    <span className="whitespace-nowrap">
+                      {nombreDeSucursal(pago.sucursal)}
+                    </span>
+                  ) : null}
+                </div>
                 <div className="mt-2">
-                  <div>{pago.vinculo.ventaEtiqueta ?? '—'}</div>
+                  {pago.vinculo.ventaEtiqueta !== null ? (
+                    <div>{pago.vinculo.ventaEtiqueta}</div>
+                  ) : null}
                   <EstadoDeVinculo pago={pago} />
                 </div>
                 <div className="mt-3">
@@ -447,20 +464,26 @@ export function ListaPagosRecibidos({
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-borde text-desvaida">
-                  <th className="px-1.5 py-2">Hora</th>
-                  <th className="px-1.5 py-2">Medio</th>
-                  <th className="px-1.5 py-2 text-right">Monto</th>
-                  <th className="px-1.5 py-2">Código</th>
-                  <th className="px-1.5 py-2">Origen</th>
-                  <th className="px-1.5 py-2">Pagador</th>
+                  <th className="px-1 py-2">Hora</th>
+                  <th className="px-1 py-2">Medio</th>
+                  <th className="px-1 py-2 text-right">Monto</th>
+                  <th className="px-1 py-2">Código</th>
+                  <th className="px-1 py-2">Origen</th>
+                  <th className="px-1 py-2">Pagador</th>
                   {mostrarSucursal ? (
-                    <th className="px-1.5 py-2">Sucursal</th>
+                    <th className="px-1 py-2">Sucursal</th>
                   ) : null}
-                  <th className="hidden px-1.5 py-2 min-[1366px]:table-cell">
+                  <th
+                    className={
+                      mostrarSucursal
+                        ? 'hidden px-1 py-2 min-[1600px]:table-cell'
+                        : 'hidden px-1 py-2 min-[1366px]:table-cell'
+                    }
+                  >
                     Verificación
                   </th>
-                  <th className="px-1.5 py-2">Venta</th>
-                  <th className="whitespace-nowrap px-1.5 py-2">Revisión</th>
+                  <th className="px-1 py-2">Venta</th>
+                  <th className="whitespace-nowrap px-1 py-2">Revisión</th>
                 </tr>
               </thead>
               <tbody>
@@ -470,27 +493,50 @@ export function ListaPagosRecibidos({
                     data-pago={pago.codigo}
                     className="border-b border-borde align-top last:border-0"
                   >
-                    <td className="whitespace-nowrap px-1.5 py-2 font-mono">
+                    <td className="whitespace-nowrap px-1 py-2 font-mono">
                       {pago.hora || '—'}
                     </td>
-                    <td className="px-1.5 py-2">{pago.medio || '—'}</td>
-                    <td className="whitespace-nowrap px-1.5 py-2 text-right font-bold tabular-nums">
+                    <td className="px-1 py-2">{pago.medio || '—'}</td>
+                    <td className="whitespace-nowrap px-1 py-2 text-right font-bold tabular-nums">
                       {montoVisible(pago.montoSoles)}
                     </td>
-                    <td className="px-1.5 py-2 font-mono">{pago.codigo || '—'}</td>
-                    <td className="px-1.5 py-2">{etiquetaDeOrigen(pago.origen)}</td>
-                    <td className="px-1.5 py-2">{pago.pagador ?? '—'}</td>
+                    <td className="px-1 py-2 font-mono">{pago.codigo || '—'}</td>
+                    <td className="whitespace-nowrap px-1 py-2">
+                      {etiquetaDeOrigen(pago.origen)}
+                    </td>
+                    <td className="whitespace-nowrap px-1 py-2">
+                      {pago.pagador ?? '—'}
+                    </td>
                     {mostrarSucursal ? (
-                      <td className="px-1.5 py-2">
+                      <td className="px-1 py-2">
                         {nombreDeSucursal(pago.sucursal)}
                       </td>
                     ) : null}
-                    <td className="hidden px-1.5 py-2 min-[1366px]:table-cell">
+                    <td
+                      className={
+                        mostrarSucursal
+                          ? 'hidden px-1 py-2 min-[1600px]:table-cell'
+                          : 'hidden px-1 py-2 min-[1366px]:table-cell'
+                      }
+                    >
                       {pago.estadoVerificacion}
                     </td>
-                    <td className="whitespace-nowrap px-1.5 py-2">
-                      <div>{pago.vinculo.ventaEtiqueta ?? '—'}</div>
+                    <td className="px-1 py-2">
+                      {pago.vinculo.ventaEtiqueta !== null ? (
+                        <div className="whitespace-nowrap">
+                          {pago.vinculo.ventaEtiqueta}
+                        </div>
+                      ) : null}
                       <EstadoDeVinculo pago={pago} />
+                      <div
+                        className={
+                          mostrarSucursal
+                            ? 'whitespace-nowrap text-desvaida min-[1600px]:hidden'
+                            : 'whitespace-nowrap text-desvaida min-[1366px]:hidden'
+                        }
+                      >
+                        {pago.estadoVerificacion}
+                      </div>
                     </td>
                     <td className="px-2 py-2">
                       <AccionesDePago

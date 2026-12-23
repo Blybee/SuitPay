@@ -26,12 +26,8 @@ describe('banda sin conexión en Pagos', () => {
       'Puedes seguir armando el pedido; no se pierde. Prueba con el wifi del teléfono.',
   }
 
-  it('en /scanner/pagos no habla de emitir ni de cotizaciones', () => {
-    const vista = degradacionParaRuta(red, '/scanner/pagos')
-    expect(vista?.capacidadPerdida).toBe(
-      'Sin conexión: no se pueden leer los pagos recibidos.',
-    )
-    expect(vista?.capacidadPerdida).not.toMatch(/emitir|cotizaciones/)
+  it('en /scanner/pagos no repite la banda de red', () => {
+    expect(degradacionParaRuta(red, '/scanner/pagos')).toBeNull()
   })
 
   it('en el mostrador conserva el aviso de emitir', () => {
