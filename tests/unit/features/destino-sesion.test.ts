@@ -21,6 +21,7 @@ describe('destino de la sesión', () => {
     expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner/monitor')).toBe(
       false, // pragma: allowlist secret
     )
+    expect(elCajeroDebeAbandonarLaRuta('cajero', '/scanner/pagos')).toBe(false) // pragma: allowlist secret
     expect(elCajeroDebeAbandonarLaRuta('vendedor', '/')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner')).toBe(false) // pragma: allowlist secret
     expect(elJefeDebeAbandonarLaRuta('jefe', '/scanner/monitor')).toBe(false) // pragma: allowlist secret

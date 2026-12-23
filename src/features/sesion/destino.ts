@@ -49,7 +49,8 @@ export function elJefeDebeAbandonarLaRuta(
 }
 
 /**
- * El cajero no vende ni administra. Solo el escáner, el monitor y el acceso.
+ * El cajero no vende ni administra. Solo el escáner, el monitor, los pagos
+ * recibidos y el acceso.
  */
 export function elCajeroDebeAbandonarLaRuta(
   rol: Rol | null,

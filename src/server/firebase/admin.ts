@@ -141,6 +141,7 @@ export const COLECCIONES = {
   sireRce: 'sire_rce',
   auditoriaSire: 'auditoria_sire',
   cobrosDelDia: 'daily_payments',
+  vinculosCobro: 'vinculos_cobro',
   yapePendientes: 'yape_pending',
   yapeNotificaciones: 'yape_notifications',
   yapeDispositivos: 'yape_devices',
