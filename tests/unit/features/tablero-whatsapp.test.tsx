@@ -318,6 +318,14 @@ describe('TableroWhatsApp', () => {
     const equis = screen.getAllByRole('button', { name: /Quitar foto de / })
     expect(equis).toHaveLength(2)
     expect(equis[0]?.closest('article')).not.toBeNull()
+    const fotos = await screen.findAllByRole('button', {
+      name: 'Foto recibida',
+    })
+    await usuario.click(fotos[0]!)
+    expect(
+      screen.queryByRole('heading', { name: '¿Quitar esta foto?' }),
+    ).not.toBeInTheDocument()
+    expect(quitar).not.toHaveBeenCalled()
     await usuario.click(equis[0]!)
     await screen.findByRole('heading', { name: '¿Quitar esta foto?' })
     listar.mockResolvedValue({ ok: true, resultado: [pago] })
@@ -351,6 +359,30 @@ describe('TableroWhatsApp', () => {
       await screen.findByText('Todavía no llegaron fotos de WhatsApp'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Cliente Lampa')).not.toBeInTheDocument()
+  })
+
+  it('en un cliente con varias fotos, la procesada no lleva X y la otra sí', async () => {
+    const procesada = {
+      ...fotoPago,
+      id: 'wamid.hecha',
+      procesada: true,
+      timestampUnix: 1_700_000_200,
+    }
+    const pendiente = {
+      ...fotoPago,
+      id: 'wamid.pendiente',
+      timestampUnix: 1_700_000_100,
+    }
+    listar.mockResolvedValue({ ok: true, resultado: [procesada, pendiente] })
+    render(<TableroWhatsApp />)
+    await screen.findByText('Cliente Lampa')
+    expect(screen.getByText(/procesada/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Quitar foto' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: /Quitar foto de / }),
+    ).toHaveLength(1)
   })
 
   it('el jefe no ve la X para quitar fotos', async () => {

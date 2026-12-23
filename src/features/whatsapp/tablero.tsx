@@ -533,16 +533,8 @@ export function TableroWhatsApp() {
                     return (
                       <article
                         key={foto.id}
-                        className="rounded-xl border border-borde p-2"
+                        className="relative rounded-xl border border-borde p-2"
                       >
-                        {quitarEnFoto ? (
-                          <div className="mb-1 flex justify-end">
-                            <BotonQuitarFoto
-                              etiqueta={`Quitar foto de ${horaCortaLima(foto.timestampUnix)}`}
-                              onPedir={() => setFotoAQuitar(foto.id)}
-                            />
-                          </div>
-                        ) : null}
                         <button
                           type="button"
                           className="block w-full overflow-hidden rounded-lg bg-mesa"
@@ -565,6 +557,14 @@ export function TableroWhatsApp() {
                             </span>
                           )}
                         </button>
+                        {quitarEnFoto ? (
+                          <div className="absolute top-2 right-2 z-10">
+                            <BotonQuitarFoto
+                              etiqueta={`Quitar foto de ${horaCortaLima(foto.timestampUnix)}`}
+                              onPedir={() => setFotoAQuitar(foto.id)}
+                            />
+                          </div>
+                        ) : null}
                         <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-xs text-desvaida">
                           <span>{horaLima(foto.timestampUnix)}</span>
                           <span aria-hidden="true">·</span>
