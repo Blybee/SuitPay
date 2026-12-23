@@ -71,7 +71,9 @@ describe('ListaPagosRecibidos', () => {
     ).toBeVisible()
     expect(screen.getByText('Cambia la fecha para ver otro día.')).toBeVisible()
     expect(screen.queryByText('0')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Limpiar búsqueda' })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Limpiar búsqueda' }),
+    ).toBeNull()
 
     rerender(
       <ListaPagosRecibidos
@@ -91,7 +93,9 @@ describe('ListaPagosRecibidos', () => {
     expect(
       screen.queryByText('No hay pagos recibidos el 23/12/2026'),
     ).toBeNull()
-    await usuario.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }))
+    await usuario.click(
+      screen.getByRole('button', { name: 'Limpiar búsqueda' }),
+    )
     expect(onCambiarBusqueda).toHaveBeenCalledWith('')
   })
 
@@ -173,8 +177,81 @@ describe('ListaPagosRecibidos', () => {
     const celdas = (fila as HTMLElement).querySelectorAll('td')
     const venta = celdas[celdas.length - 2]
     expect(venta).toBeDefined()
-    expect(within(venta as HTMLElement).getByText('confirmada')).toBeVisible()
+    expect(
+      within(venta as HTMLElement).getByText('verificación confirmada'),
+    ).toBeVisible()
+    expect(within(venta as HTMLElement).queryByText('confirmada')).toBeNull()
     expect(within(venta as HTMLElement).getByText('NVL-21')).toBeVisible()
+  })
+
+  it('la celda de venta etiqueta la verificación pendiente', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[{ ...pagoLampa, estadoVerificacion: 'pendiente' }]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tabla = screen.getByRole('table')
+    const fila = within(tabla).getByText('YAPE25').closest('tr')
+    expect(fila).not.toBeNull()
+    const celdas = (fila as HTMLElement).querySelectorAll('td')
+    const venta = celdas[celdas.length - 2]
+    expect(venta).toBeDefined()
+    expect(
+      within(venta as HTMLElement).getByText('verificación pendiente'),
+    ).toBeVisible()
+    expect(within(venta as HTMLElement).queryByText('pendiente')).toBeNull()
+  })
+
+  it('la tarjeta separa origen, pagador y verificación con ·', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[pagoLampa]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
+    const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
+    expect(tarjeta).not.toBeNull()
+    expect(tarjeta?.textContent).toContain('Aviso Yape · Ana Demo · confirmada')
+    expect(tarjeta?.textContent).not.toContain('Aviso Yape Ana Demo')
+  })
+
+  it('la tarjeta del jefe incluye la sucursal tras el último ·', () => {
+    render(
+      <ListaPagosRecibidos
+        pagos={[pagoLampa]}
+        ventas={[]}
+        fecha="2026-12-23"
+        onCambiarFecha={() => undefined}
+        busqueda=""
+        onCambiarBusqueda={() => undefined}
+        mostrarSucursal
+        filtroTienda="todas"
+        onCambiarFiltroTienda={() => undefined}
+        {...acciones}
+      />,
+    )
+
+    const tarjetas = screen.getByRole('list', { name: 'Pagos recibidos' })
+    const tarjeta = within(tarjetas).getByText('YAPE25').closest('li')
+    expect(tarjeta).not.toBeNull()
+    expect(tarjeta?.textContent).toContain(
+      'Aviso Yape · Ana Demo · confirmada · Lampa',
+    )
+    expect(tarjeta?.textContent).not.toContain('confirmada Lampa')
   })
 
   it('un cobro ya vinculado sigue ofreciendo Vincular para reasignar', () => {
@@ -204,8 +281,12 @@ describe('ListaPagosRecibidos', () => {
 
     const tabla = screen.getByRole('table')
     expect(within(tabla).getByText('vinculado')).toBeVisible()
-    expect(within(tabla).getByRole('button', { name: 'Vincular' })).toBeVisible()
-    expect(within(tabla).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+    expect(
+      within(tabla).getByRole('button', { name: 'Vincular' }),
+    ).toBeVisible()
+    expect(
+      within(tabla).queryByRole('button', { name: 'Confirmar' }),
+    ).toBeNull()
   })
 
   it('el cajero no ve la columna Sucursal; el jefe ve Lampa', () => {
@@ -291,7 +372,9 @@ describe('ListaPagosRecibidos', () => {
     expect(within(tabla).queryByRole('option', { name: /NVL-21/ })).toBeNull()
     await usuario.click(within(tabla).getByRole('button', { name: 'Vincular' }))
     const lista = within(tabla).getByRole('listbox', { name: 'Venta' })
-    expect(within(lista).getByRole('option', { name: 'NVL-21 · yape · S/ 25.00' })).toBeVisible()
+    expect(
+      within(lista).getByRole('option', { name: 'NVL-21 · yape · S/ 25.00' }),
+    ).toBeVisible()
     expect(within(lista).queryByRole('option', { name: /NVL-99/ })).toBeNull()
     expect(within(lista).queryByRole('option', { name: /NVL-77/ })).toBeNull()
     expect(within(tabla).getByText('YAPE25')).toBeVisible()
@@ -313,8 +396,8 @@ describe('ListaPagosRecibidos', () => {
 
     const contadores = screen.getAllByText('1 pago')
     expect(contadores).toHaveLength(2)
-    expect(contadores.some((nodo) => nodo.className.includes('lg:hidden'))).toBe(
-      true,
-    )
+    expect(
+      contadores.some((nodo) => nodo.className.includes('lg:hidden')),
+    ).toBe(true)
   })
 })

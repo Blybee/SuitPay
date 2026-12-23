@@ -52,6 +52,21 @@ function certezaVisible(certeza: string | null): string | null {
   return `certeza ${certeza}`
 }
 
+function verificacionBajoVenta(estado: string): string {
+  return `verificación ${estado}`
+}
+
+function datosSecundariosDeTarjeta(
+  pago: FilaDePagoRecibido,
+  mostrarSucursal: boolean,
+): readonly string[] {
+  const datos = [etiquetaDeOrigen(pago.origen)]
+  if (pago.pagador !== null) datos.push(pago.pagador)
+  datos.push(pago.estadoVerificacion)
+  if (mostrarSucursal) datos.push(nombreDeSucursal(pago.sucursal))
+  return datos
+}
+
 function AccionesDePago({
   pago,
   ventas,
@@ -79,7 +94,8 @@ function AccionesDePago({
 }) {
   const enVuelo = ocupado === pago.id
   const puedeConfirmar =
-    pago.vinculo.estado === 'propuesto' && pago.vinculo.ventaPropuestaId !== null
+    pago.vinculo.estado === 'propuesto' &&
+    pago.vinculo.ventaPropuestaId !== null
   const ventasDeLaFila = ventas.filter(
     (venta) =>
       venta.sucursal === pago.sucursal && esMedioDigitalDeVenta(venta.medio),
@@ -258,8 +274,7 @@ export function ListaPagosRecibidos({
   }
 
   const hayBusqueda = busqueda.trim() !== ''
-  const mostrarContador =
-    !cargando && error === null && filtrados.length > 0
+  const mostrarContador = !cargando && error === null && filtrados.length > 0
   const unidad = filtrados.length === 1 ? 'pago' : 'pagos'
 
   return (
@@ -327,11 +342,7 @@ export function ListaPagosRecibidos({
         >
           <p className="text-sm text-tinta">{error}</p>
           {onReintentar !== undefined ? (
-            <Boton
-              className="mt-3"
-              variante="principal"
-              onClick={onReintentar}
-            >
+            <Boton className="mt-3" variante="principal" onClick={onReintentar}>
               Reintentar
             </Boton>
           ) : null}
@@ -358,7 +369,9 @@ export function ListaPagosRecibidos({
 
       {error === null && !cargando && pagos.length === 0 ? (
         <div className="rounded-2xl border border-borde bg-papel">
-          <EstadoVacio titulo={`No hay pagos recibidos el ${fechaDdMmAaaa(fecha)}`}>
+          <EstadoVacio
+            titulo={`No hay pagos recibidos el ${fechaDdMmAaaa(fecha)}`}
+          >
             <p>Cambia la fecha para ver otro día.</p>
             <Boton
               className="mt-3"
@@ -391,7 +404,10 @@ export function ListaPagosRecibidos({
 
       {error === null && !cargando && filtrados.length > 0 ? (
         <>
-          <ul className="flex flex-col gap-3 lg:hidden" aria-label="Pagos recibidos">
+          <ul
+            className="flex flex-col gap-3 lg:hidden"
+            aria-label="Pagos recibidos"
+          >
             {filtrados.map((pago) => (
               <li
                 key={pago.id}
@@ -409,21 +425,17 @@ export function ListaPagosRecibidos({
                     {montoVisible(pago.montoSoles)}
                   </p>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm text-desvaida">
-                  <span className="whitespace-nowrap">
-                    {etiquetaDeOrigen(pago.origen)}
-                  </span>
-                  {pago.pagador !== null ? (
-                    <span className="whitespace-nowrap">{pago.pagador}</span>
-                  ) : null}
-                  <span className="whitespace-nowrap">
-                    {pago.estadoVerificacion}
-                  </span>
-                  {mostrarSucursal ? (
-                    <span className="whitespace-nowrap">
-                      {nombreDeSucursal(pago.sucursal)}
-                    </span>
-                  ) : null}
+                <div className="mt-2 flex flex-wrap gap-x-1 gap-y-1 text-sm text-desvaida">
+                  {datosSecundariosDeTarjeta(pago, mostrarSucursal).map(
+                    (dato, indice) => (
+                      <span
+                        key={`${pago.id}-${dato}`}
+                        className="whitespace-nowrap"
+                      >
+                        {indice > 0 ? ` · ${dato}` : dato}
+                      </span>
+                    ),
+                  )}
                 </div>
                 <div className="mt-2">
                   {pago.vinculo.ventaEtiqueta !== null ? (
@@ -444,7 +456,10 @@ export function ListaPagosRecibidos({
                       )
                     }
                     onElegirVenta={(ventaId) =>
-                      setVentaManual((prev) => ({ ...prev, [pago.id]: ventaId }))
+                      setVentaManual((prev) => ({
+                        ...prev,
+                        [pago.id]: ventaId,
+                      }))
                     }
                     onConfirmar={onConfirmar}
                     onRechazar={onRechazar}
@@ -500,7 +515,9 @@ export function ListaPagosRecibidos({
                     <td className="whitespace-nowrap px-1 py-2 text-right font-bold tabular-nums">
                       {montoVisible(pago.montoSoles)}
                     </td>
-                    <td className="px-1 py-2 font-mono">{pago.codigo || '—'}</td>
+                    <td className="px-1 py-2 font-mono">
+                      {pago.codigo || '—'}
+                    </td>
                     <td className="whitespace-nowrap px-1 py-2">
                       {etiquetaDeOrigen(pago.origen)}
                     </td>
@@ -535,7 +552,7 @@ export function ListaPagosRecibidos({
                             : 'whitespace-nowrap text-desvaida min-[1366px]:hidden'
                         }
                       >
-                        {pago.estadoVerificacion}
+                        {verificacionBajoVenta(pago.estadoVerificacion)}
                       </div>
                     </td>
                     <td className="px-2 py-2">
