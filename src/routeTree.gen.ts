@@ -28,6 +28,9 @@ import { Route as ComprobantesIndexRouteImport } from './routes/comprobantes/ind
 import { Route as ComprobantesComprobanteIdRouteImport } from './routes/comprobantes/$comprobanteId'
 import { Route as CotizacionesIndexRouteImport } from './routes/cotizaciones/index'
 import { Route as FicharSucursalRouteImport } from './routes/fichar.$sucursal'
+import { Route as ScannerIndexRouteImport } from './routes/scanner/index'
+import { Route as ScannerMonitorRouteImport } from './routes/scanner/monitor'
+import { Route as ApiYapeIngestRouteImport } from './routes/api/yape/ingest'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -129,6 +132,21 @@ const FicharSucursalRoute = FicharSucursalRouteImport.update({
   path: '/$sucursal',
   getParentRoute: () => FicharRoute,
 } as any)
+const ScannerIndexRoute = ScannerIndexRouteImport.update({
+  id: '/scanner/',
+  path: '/scanner/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScannerMonitorRoute = ScannerMonitorRouteImport.update({
+  id: '/scanner/monitor',
+  path: '/scanner/monitor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiYapeIngestRoute = ApiYapeIngestRouteImport.update({
+  id: '/api/yape/ingest',
+  path: '/api/yape/ingest',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -147,9 +165,12 @@ export interface FileRoutesByFullPath {
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
+  '/scanner/monitor': typeof ScannerMonitorRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
+  '/scanner/': typeof ScannerIndexRoute
+  '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -167,9 +188,12 @@ export interface FileRoutesByTo {
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
+  '/scanner/monitor': typeof ScannerMonitorRoute
   '/administracion': typeof AdministracionIndexRoute
   '/comprobantes': typeof ComprobantesIndexRoute
   '/cotizaciones': typeof CotizacionesIndexRoute
+  '/scanner': typeof ScannerIndexRoute
+  '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -189,9 +213,12 @@ export interface FileRoutesById {
   '/administracion/ventas-historicas': typeof AdministracionVentasHistoricasRoute
   '/comprobantes/$comprobanteId': typeof ComprobantesComprobanteIdRoute
   '/fichar/$sucursal': typeof FicharSucursalRoute
+  '/scanner/monitor': typeof ScannerMonitorRoute
   '/administracion/': typeof AdministracionIndexRoute
   '/comprobantes/': typeof ComprobantesIndexRoute
   '/cotizaciones/': typeof CotizacionesIndexRoute
+  '/scanner/': typeof ScannerIndexRoute
+  '/api/yape/ingest': typeof ApiYapeIngestRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -212,9 +239,12 @@ export interface FileRouteTypes {
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
+    | '/scanner/monitor'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
+    | '/scanner/'
+    | '/api/yape/ingest'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -232,9 +262,12 @@ export interface FileRouteTypes {
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
+    | '/scanner/monitor'
     | '/administracion'
     | '/comprobantes'
     | '/cotizaciones'
+    | '/scanner'
+    | '/api/yape/ingest'
   id:
     | '__root__'
     | '/'
@@ -253,9 +286,12 @@ export interface FileRouteTypes {
     | '/administracion/ventas-historicas'
     | '/comprobantes/$comprobanteId'
     | '/fichar/$sucursal'
+    | '/scanner/monitor'
     | '/administracion/'
     | '/comprobantes/'
     | '/cotizaciones/'
+    | '/scanner/'
+    | '/api/yape/ingest'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -266,8 +302,11 @@ export interface RootRouteChildren {
   FichajeRoute: typeof FichajeRoute
   FicharRoute: typeof FicharRouteWithChildren
   ComprobantesComprobanteIdRoute: typeof ComprobantesComprobanteIdRoute
+  ScannerMonitorRoute: typeof ScannerMonitorRoute
   ComprobantesIndexRoute: typeof ComprobantesIndexRoute
   CotizacionesIndexRoute: typeof CotizacionesIndexRoute
+  ScannerIndexRoute: typeof ScannerIndexRoute
+  ApiYapeIngestRoute: typeof ApiYapeIngestRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -405,6 +444,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FicharSucursalRouteImport
       parentRoute: typeof FicharRoute
     }
+    '/scanner/': {
+      id: '/scanner/'
+      path: '/scanner'
+      fullPath: '/scanner/'
+      preLoaderRoute: typeof ScannerIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scanner/monitor': {
+      id: '/scanner/monitor'
+      path: '/scanner/monitor'
+      fullPath: '/scanner/monitor'
+      preLoaderRoute: typeof ScannerMonitorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/yape/ingest': {
+      id: '/api/yape/ingest'
+      path: '/api/yape/ingest'
+      fullPath: '/api/yape/ingest'
+      preLoaderRoute: typeof ApiYapeIngestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -454,8 +514,11 @@ const rootRouteChildren: RootRouteChildren = {
   FichajeRoute: FichajeRoute,
   FicharRoute: FicharRouteWithChildren,
   ComprobantesComprobanteIdRoute: ComprobantesComprobanteIdRoute,
+  ScannerMonitorRoute: ScannerMonitorRoute,
   ComprobantesIndexRoute: ComprobantesIndexRoute,
   CotizacionesIndexRoute: CotizacionesIndexRoute,
+  ScannerIndexRoute: ScannerIndexRoute,
+  ApiYapeIngestRoute: ApiYapeIngestRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

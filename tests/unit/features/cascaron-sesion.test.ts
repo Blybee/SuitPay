@@ -7,7 +7,7 @@ describe('vistaDeCascaron', () => {
       vistaDeCascaron({
         pathnameDestino: '/acceso',
         pathnameEnPantalla: '/',
-        cargandoSesion: false,
+        cargandoSesion: false, // pragma: allowlist secret
         sinSesion: true,
         rol: null,
       }),
@@ -19,7 +19,7 @@ describe('vistaDeCascaron', () => {
       vistaDeCascaron({
         pathnameDestino: '/',
         pathnameEnPantalla: '/',
-        cargandoSesion: false,
+        cargandoSesion: false, // pragma: allowlist secret
         sinSesion: true,
         rol: null,
       }),
@@ -31,8 +31,8 @@ describe('vistaDeCascaron', () => {
       vistaDeCascaron({
         pathnameDestino: '/',
         pathnameEnPantalla: '/',
-        cargandoSesion: false,
-        sinSesion: false,
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
         rol: 'jefe',
       }),
     ).toBe('ir-a-fichaje')
@@ -40,8 +40,8 @@ describe('vistaDeCascaron', () => {
       vistaDeCascaron({
         pathnameDestino: '/fichaje',
         pathnameEnPantalla: '/',
-        cargandoSesion: false,
-        sinSesion: false,
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
         rol: 'jefe',
       }),
     ).toBe('esperando-fichaje')
@@ -92,13 +92,43 @@ describe('vistaDeCascaron', () => {
     }
   })
 
+  it('el cajero en / va a /scanner y no pinta el mostrador', () => {
+    expect(
+      vistaDeCascaron({
+        pathnameDestino: '/',
+        pathnameEnPantalla: '/',
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
+        rol: 'cajero',
+      }),
+    ).toBe('ir-a-escaner')
+    expect(
+      vistaDeCascaron({
+        pathnameDestino: '/scanner',
+        pathnameEnPantalla: '/',
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
+        rol: 'cajero',
+      }),
+    ).toBe('esperando-escaner')
+    expect(
+      vistaDeCascaron({
+        pathnameDestino: '/scanner',
+        pathnameEnPantalla: '/scanner',
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
+        rol: 'cajero',
+      }),
+    ).toBe('mostrador')
+  })
+
   it('el jefe ya resuelto en /fichaje ve el mostrador de su ruta', () => {
     expect(
       vistaDeCascaron({
         pathnameDestino: '/fichaje',
         pathnameEnPantalla: '/fichaje',
-        cargandoSesion: false,
-        sinSesion: false,
+        cargandoSesion: false, // pragma: allowlist secret
+        sinSesion: false, // pragma: allowlist secret
         rol: 'jefe',
       }),
     ).toBe('mostrador')

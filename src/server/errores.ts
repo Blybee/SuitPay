@@ -48,6 +48,9 @@ export const CODIGOS_DE_ERROR = {
   // --- Administración / sync proveedor ------------------------------------
   proveedor_admin_no_disponible: 'proveedor_admin_no_disponible',
 
+  // --- Escáner -------------------------------------------------------------
+  verificacion_manual_fallida: 'verificacion_manual_fallida',
+
   // --- Asistencia ----------------------------------------------------------
   medio_ilegible: 'medio_ilegible',
   asistencia_no_disponible: 'asistencia_no_disponible',
@@ -129,6 +132,9 @@ const MENSAJES: Record<CodigoDeError, string> = {
   proveedor_admin_no_disponible:
     'El proveedor no aceptó la configuración (serie o establecimiento). En DEMO puedes usar series locales; en PRODUCCION hay que crearlas en el panel del proveedor.',
 
+  verificacion_manual_fallida:
+    'No se pudo verificar el cobro. Vuelve a intentarlo.',
+
   medio_ilegible:
     'No se pudo leer la captura. Vuelve a tomarla con mejor luz, o escribe el pedido.',
   asistencia_no_disponible:
@@ -202,6 +208,8 @@ const REINTENTABLE: Record<CodigoDeError, boolean> = {
   no_encontrado: false,
   servicio_no_disponible: true,
   proveedor_admin_no_disponible: true,
+
+  verificacion_manual_fallida: true, // pragma: allowlist secret
 
   medio_ilegible: false,
   asistencia_no_disponible: true,

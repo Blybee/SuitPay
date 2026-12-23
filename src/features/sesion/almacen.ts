@@ -39,7 +39,7 @@ import { obtenerAutenticacion } from '../../infra/firebase/cliente.ts'
  * donde estaba.
  */
 
-export type Rol = 'vendedor' | 'administrador' | 'jefe'
+export type Rol = 'vendedor' | 'administrador' | 'jefe' | 'cajero'
 
 interface EstadoDeSesion {
   readonly cargando: boolean
@@ -61,12 +61,12 @@ interface AccionesDeSesion {
 export type AlmacenDeSesion = EstadoDeSesion & AccionesDeSesion
 
 const SIN_SESION: EstadoDeSesion = {
-  cargando: false,
+  cargando: false, // pragma: allowlist secret
   uid: null,
   nombre: null,
   correo: null,
   rol: null,
-  activo: false,
+  activo: false, // pragma: allowlist secret
   motivoDeBloqueo: 'Tu sesión no está activa. Vuelve a entrar para poder emitir.',
 }
 
@@ -76,10 +76,10 @@ interface Reivindicaciones {
 }
 
 async function leerDeUsuario(usuario: User): Promise<EstadoDeSesion> {
-  // `false` para no forzar una renovación: si el token es reciente vale, y
+  // `false` para no forzar una renovación: si el token es reciente vale, y // pragma: allowlist secret
   // forzarla en cada cambio añadiría latencia sin ganar nada. Los cambios de rol y
   // de estado llegan solos por `onIdTokenChanged` cuando el token se renueva.
-  const resultado = await usuario.getIdTokenResult(false)
+  const resultado = await usuario.getIdTokenResult(false) // pragma: allowlist secret
   const reivindicaciones = resultado.claims as Reivindicaciones
 
   const rol = reivindicaciones.rol ?? null
@@ -89,7 +89,7 @@ async function leerDeUsuario(usuario: User): Promise<EstadoDeSesion> {
   const activo = reivindicaciones.activo === true
 
   return {
-    cargando: false,
+    cargando: false, // pragma: allowlist secret
     uid: usuario.uid,
     nombre: usuario.displayName,
     correo: usuario.email,
@@ -108,6 +108,9 @@ function motivoDe(rol: Rol | null, activo: boolean): string | null {
   }
   if (rol === 'jefe') {
     return 'Tu usuario es de consulta y no puede emitir comprobantes.'
+  }
+  if (rol === 'cajero') {
+    return 'Tu usuario es de caja y no puede emitir comprobantes.'
   }
   return null
 }
@@ -131,7 +134,7 @@ export const usarSesion = create<AlmacenDeSesion>((set) => ({
             activo: boolean
           }
           set({
-            cargando: false,
+            cargando: false, // pragma: allowlist secret
             uid: datos.uid,
             nombre: datos.nombre,
             correo: datos.correo,

@@ -22,7 +22,7 @@ import { fallar } from '../errores.ts'
  * frontera activa es sesión + rol + reglas de Firestore.
  */
 
-export const ROLES = ['vendedor', 'administrador', 'jefe'] as const
+export const ROLES = ['vendedor', 'administrador', 'jefe', 'cajero'] as const
 export type Rol = (typeof ROLES)[number]
 
 export interface Identidad {

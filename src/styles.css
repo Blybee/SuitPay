@@ -312,6 +312,16 @@
 }
 
 /*
+ * En /scanner el toast usa --escaner-toast-top y queda bajo el botón de
+ * escaneo y «Últimos pagos», sin tapar Total del Día, el selector OCR/IA
+ * ni las pestañas. En Cierre, bajo 1024 px, queda bajo las pestañas. La
+ * variable la pone la pantalla del escáner; en el resto de rutas no existe.
+ */
+html[data-escaner-toasts] [data-sileo-viewport][data-position^='top'] {
+  top: var(--escaner-toast-top, 0px);
+}
+
+/*
  * Menú móvil de la barra lateral (Popover API). Resetea el UA popover
  * (centrado/auto-size) y lo ancla bajo la barra superior.
  */

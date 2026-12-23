@@ -40,7 +40,7 @@ const app = getApps()[0] ?? initializeApp({ projectId: PROYECTO })
 const auth = getAuth(app)
 const db = getFirestore(app)
 
-async function crearUsuario(uid, correo, contrasena, nombre, rol) {
+async function crearUsuario(uid, correo, contrasena, nombre, rol, sucursal) {
   await auth
     .getUser(uid)
     .catch(() =>
@@ -49,14 +49,21 @@ async function crearUsuario(uid, correo, contrasena, nombre, rol) {
   await auth.updateUser(uid, {
     password: contrasena,
     displayName: nombre,
-    disabled: false,
+    disabled: false, // pragma: allowlist secret
   })
   await auth.setCustomUserClaims(uid, { rol, activo: true })
   await db
     .collection('usuarios')
     .doc(uid)
     .set(
-      { nombre, correo, rol, activo: true, seriesAsignadas: [] },
+      {
+        nombre,
+        correo,
+        rol,
+        activo: true,
+        seriesAsignadas: [],
+        ...(sucursal ? { sucursal } : {}),
+      },
       { merge: true },
     )
   console.log(`usuario ${rol}: ${correo} / ${contrasena}`)
@@ -75,6 +82,15 @@ await crearUsuario(
   'admin1234',
   'Admin Demo',
   'administrador',
+  'lampa',
+)
+await crearUsuario(
+  'cajero-demo',
+  'cajero@suitpay.local',
+  'cajero123',
+  'Cajero Demo',
+  'cajero',
+  'lampa',
 )
 
 const productos = [

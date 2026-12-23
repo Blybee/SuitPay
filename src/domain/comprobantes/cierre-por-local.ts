@@ -1,4 +1,6 @@
+import { diaEnLima } from '../anulacion/ventana.ts'
 import type { Local } from '../locales/mapa.ts'
+import { solesDesdeCentimos } from '../totales/calculo.ts'
 
 export interface TotalesDeUnLocal {
   readonly boleta: number
@@ -65,7 +67,11 @@ export function cierrePorLocal(
       continue
     }
     const destino =
-      cada.local === 'lampa' ? lampa : cada.local === 'paruro' ? paruro : sinLocal
+      cada.local === 'lampa'
+        ? lampa
+        : cada.local === 'paruro'
+          ? paruro
+          : sinLocal
     sumar(destino, cada.tipoDocumento, cada.total)
   }
   return {
@@ -74,4 +80,50 @@ export function cierrePorLocal(
     sinLocal,
     totalAmbosCentimos: lampa.total + paruro.total,
   }
+}
+
+export interface ComprobanteParaVentasDeCierre {
+  readonly estado: string
+  readonly tipoDocumento: string
+  readonly total: number
+  readonly local?: Local | null
+  readonly emitidoEn: Date
+}
+
+const TIPOS_DE_VENTA = new Set(['boleta', 'factura', 'nota_venta'])
+
+/**
+ * Ventas del día de una sucursal, en céntimos.
+ *
+ * Entran boleta, factura y nota de venta emitidas ese día en Lima, del local
+ * pedido. Anulados, guías e internos no suman. SuitPay no emite notas de
+ * crédito; si aparece un documento `nota_credito` de esa sucursal y día, se
+ * resta su importe.
+ */
+export function ventasDelDiaDeSucursal(
+  items: readonly ComprobanteParaVentasDeCierre[],
+  sucursal: Local,
+  dateKey: string,
+): number {
+  let total = 0
+  for (const cada of items) {
+    if (cada.local !== sucursal) continue
+    if (diaEnLima(cada.emitidoEn) !== dateKey) continue
+    if (cada.estado === 'anulado') continue
+    if (cada.tipoDocumento === 'nota_credito') {
+      total -= Math.abs(cada.total)
+      continue
+    }
+    if (!TIPOS_DE_VENTA.has(cada.tipoDocumento)) continue
+    total += cada.total
+  }
+  return total
+}
+
+export function ventasDelDiaDeSucursalEnSoles(
+  items: readonly ComprobanteParaVentasDeCierre[],
+  sucursal: Local,
+  dateKey: string,
+): number {
+  return solesDesdeCentimos(ventasDelDiaDeSucursal(items, sucursal, dateKey))
 }

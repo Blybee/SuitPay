@@ -13,6 +13,7 @@
     "jsx": "react-jsx",
     "module": "ESNext",
     "paths": {
+      "suitpay-runonweb-ocr": ["./src/features/escaner/runonweb-ocr.d.ts"],
       "#/*": ["./src/*"],
       "@/*": ["./src/*"],
       "@domain/*": ["./src/domain/*"],
@@ -26,22 +27,22 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "noEmit": true,
+    "allowImportingTsExtensions": true, // pragma: allowlist secret
+    "verbatimModuleSyntax": true, // pragma: allowlist secret
+    "noEmit": true, // pragma: allowlist secret
 
     /* Linting */
-    "skipLibCheck": true,
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true,
-    "noImplicitOverride": true,
+    "skipLibCheck": true, // pragma: allowlist secret
+    "strict": true, // pragma: allowlist secret
+    "noUnusedLocals": true, // pragma: allowlist secret
+    "noUnusedParameters": true, // pragma: allowlist secret
+    "noFallthroughCasesInSwitch": true, // pragma: allowlist secret
+    "noUncheckedSideEffectImports": true, // pragma: allowlist secret
+    "noImplicitOverride": true, // pragma: allowlist secret
 
     /* Un índice de array puede no existir. En un sistema que suma importes
        sobre listas, dejar que TypeScript lo ignore convierte un pedido vacío
        en un NaN silencioso. */
-    "noUncheckedIndexedAccess": true
+    "noUncheckedIndexedAccess": true // pragma: allowlist secret
   }
 }

@@ -1,5 +1,9 @@
 import type { Rol } from './almacen.ts'
-import { elJefeDebeAbandonarLaRuta, esRutaPublicaDeFichar } from './destino.ts'
+import {
+  elCajeroDebeAbandonarLaRuta,
+  elJefeDebeAbandonarLaRuta,
+  esRutaPublicaDeFichar,
+} from './destino.ts'
 
 /**
  * Qué pinta la cáscara.
@@ -15,6 +19,8 @@ export type VistaDeCascaron =
   | 'ir-a-acceso'
   | 'ir-a-fichaje'
   | 'esperando-fichaje'
+  | 'ir-a-escaner'
+  | 'esperando-escaner'
   | 'mostrador'
 
 export function vistaDeCascaron(entrada: {
@@ -35,7 +41,24 @@ export function vistaDeCascaron(entrada: {
     entrada.rol,
     entrada.pathnameEnPantalla,
   )
-  if (!jefeFuera) return 'mostrador'
-  if (entrada.pathnameDestino === '/fichaje') return 'esperando-fichaje'
-  return 'ir-a-fichaje'
+  if (jefeFuera) {
+    if (entrada.pathnameDestino === '/fichaje') return 'esperando-fichaje'
+    return 'ir-a-fichaje'
+  }
+
+  const cajeroFuera = elCajeroDebeAbandonarLaRuta(
+    entrada.rol,
+    entrada.pathnameEnPantalla,
+  )
+  if (cajeroFuera) {
+    if (
+      entrada.pathnameDestino === '/scanner' ||
+      entrada.pathnameDestino.startsWith('/scanner/')
+    ) {
+      return 'esperando-escaner'
+    }
+    return 'ir-a-escaner'
+  }
+
+  return 'mostrador'
 }

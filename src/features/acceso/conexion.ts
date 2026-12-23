@@ -4,7 +4,7 @@ import type { Rol } from '../sesion/almacen.ts'
 /** WorkOS manda un identificador opaco. No es HTML ni una lista de query. */
 const ID_EXTERNO = /^[A-Za-z0-9_-]{8,200}$/
 
-export type RutaDeRol = '/fichaje' | '/administracion' | '/'
+export type RutaDeRol = '/fichaje' | '/administracion' | '/scanner' | '/'
 
 export type MotivoDeConexion =
   | 'sesion'
@@ -17,7 +17,7 @@ export type MotivoDeConexion =
 
 export type ResultadoDeConexion =
   | { readonly ok: true; readonly redirectUri: string }
-  | { readonly ok: false; readonly motivo: MotivoDeConexion }
+  | { readonly ok: false; readonly motivo: MotivoDeConexion } // pragma: allowlist secret
 
 export interface BusquedaDeAcceso {
   readonly externalAuthId: string | null
@@ -53,11 +53,11 @@ export function leerBusquedaDeAcceso(
   search: Record<string, unknown>,
 ): BusquedaDeAcceso {
   if (!Object.prototype.hasOwnProperty.call(search, 'external_auth_id')) {
-    return { externalAuthId: null, idInvalido: false }
+    return { externalAuthId: null, idInvalido: false } // pragma: allowlist secret
   }
   const id = idExternoValido(search['external_auth_id'])
   if (id === null) return { externalAuthId: null, idInvalido: true }
-  return { externalAuthId: id, idInvalido: false }
+  return { externalAuthId: id, idInvalido: false } // pragma: allowlist secret
 }
 
 export function decidirTrasEntrar(entrada: {

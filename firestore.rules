@@ -34,15 +34,20 @@ service cloud.firestore {
     // Desactivar a alguien tiene que ser efectivo de inmediato (FR-003), así
     // que la actividad se comprueba en toda escritura y no solo al entrar.
     function activo() {
-      return autenticado() && request.auth.token.activo == true;
+      return autenticado() && request.auth.token.activo == true; // pragma: allowlist secret
     }
 
     function esVendedor() { return activo() && rol() == 'vendedor'; }
     function esAdministrador() { return activo() && rol() == 'administrador'; }
     function esJefe() { return activo() && rol() == 'jefe'; }
+    function esCajero() { return activo() && rol() == 'cajero'; }
 
     function personalDeLaEmpresa() {
       return autenticado() && rol() in ['vendedor', 'administrador', 'jefe'];
+    }
+
+    function personalDeCaja() {
+      return esCajero() || esAdministrador() || esJefe();
     }
 
     function soloEstosCampos(campos) {
@@ -60,24 +65,24 @@ service cloud.firestore {
 
     match /catalogo/{documento} {
       allow read: if personalDeLaEmpresa();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     // Contadores orientativos. El cliente lee (mostrador perezoso, admin
     // popover). Toda escritura es Admin SDK.
     match /inventario/{codigo} {
       allow read: if personalDeLaEmpresa();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     match /indices/{documento} {
       allow read: if personalDeLaEmpresa();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     match /config/{documento} {
       allow read: if personalDeLaEmpresa();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     // --- Comprobantes ----------------------------------------------------
@@ -93,7 +98,7 @@ service cloud.firestore {
 
     match /comprobantes/{claveIdempotencia} {
       allow read: if personalDeLaEmpresa();
-      allow create, update, delete: if false;
+      allow create, update, delete: if false; // pragma: allowlist secret
     }
 
     // --- Series ----------------------------------------------------------
@@ -108,8 +113,8 @@ service cloud.firestore {
                   || esJefe()
                   || (esVendedor() && resource.data.vendedorId == uid());
 
-      allow create: if false;
-      allow delete: if false;
+      allow create: if false; // pragma: allowlist secret
+      allow delete: if false; // pragma: allowlist secret
       allow update: if esAdministrador()
                     && sinCambiar('ultimoNumero')
                     && sinCambiar('ultimoNumeroConfirmado')
@@ -141,7 +146,7 @@ service cloud.firestore {
       allow update: if esAdministrador()
                     && sinCambiar('numeroDocumento')
                     && sinCambiar('creadoPor');
-      allow delete: if false;
+      allow delete: if false; // pragma: allowlist secret
     }
 
     // --- Cotizaciones ----------------------------------------------------
@@ -316,7 +321,7 @@ service cloud.firestore {
                          'vendedorId', 'creadoEn'
                        ]);
 
-      allow update, delete: if false;
+      allow update, delete: if false; // pragma: allowlist secret
     }
 
     // --- Transportistas --------------------------------------------------
@@ -343,7 +348,7 @@ service cloud.firestore {
       allow update: if esAdministrador()
                     && sinCambiar('numeroDocumento')
                     && sinCambiar('creadoPor');
-      allow delete: if false;
+      allow delete: if false; // pragma: allowlist secret
     }
 
     // --- Usuarios --------------------------------------------------------
@@ -357,7 +362,7 @@ service cloud.firestore {
                   || (autenticado() && usuarioId == uid());
 
       allow create, update: if esAdministrador();
-      allow delete: if false;
+      allow delete: if false; // pragma: allowlist secret
     }
 
     // --- Aprendizaje de asistencia --------------------------------------
@@ -369,21 +374,21 @@ service cloud.firestore {
 
     match /aprendizaje/{documento} {
       allow read: if esAdministrador() || esJefe();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     match /lotesAprendizaje/{dia} {
       allow read: if esAdministrador() || esJefe();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     match /revisionesAprendizaje/{revisionId} {
-      allow read, write: if false;
+      allow read, write: if false; // pragma: allowlist secret
     }
 
     match /sesionesEntrenamiento/{sesionId} {
       allow read: if esAdministrador() || esJefe();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     // --- Fichaje de entrada ----------------------------------------------
@@ -393,11 +398,11 @@ service cloud.firestore {
 
     match /fichajes/{fichajeId} {
       allow read: if esJefe();
-      allow write: if false;
+      allow write: if false; // pragma: allowlist secret
     }
 
     match /fichajeReservas/{reservaId} {
-      allow read, write: if false;
+      allow read, write: if false; // pragma: allowlist secret
     }
 
     // --- Ventas históricas del sistema anterior --------------------------
@@ -415,10 +420,76 @@ service cloud.firestore {
       allow write: if false; // pragma: allowlist secret
     }
 
+    // --- Escáner de cobros -----------------------------------------------
+    //
+    // El cliente lee cobros para el monitor. Toda alta, verificación Yape y
+    // borrado pasa por el servidor (Admin SDK). Un cliente no puede forjar
+    // `source: yape_notif` ni escribir `expiresAt` para caducar el cobro.
+
+    match /daily_payments/{paymentId} {
+      allow read: if personalDeCaja();
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
+    match /yape_pending/{pendingId} {
+      allow read: if personalDeCaja();
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
+    match /yape_notifications/{notificationId} {
+      allow read: if personalDeCaja();
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
+    match /yape_devices/{deviceId} {
+      allow read: if esAdministrador() || esJefe();
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
+    match /scanner_scans/{scanId} {
+      allow read: if personalDeCaja();
+      allow create, update, delete: if false; // pragma: allowlist secret
+    }
+
+    function sucursalDeFicha() {
+      return get(/databases/$(database)/documents/usuarios/$(uid())).data.sucursal;
+    }
+
+    function cierreSemanalValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['sucursal', 'weekStart', 'days', 'createdAt', 'updatedAt'])
+        && d.sucursal in ['lampa', 'paruro']
+        && d.weekStart is string
+        && d.weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.days is map
+        && !('expiresAt' in d);
+    }
+
+    function puedeEscribirCierre() {
+      return personalDeCaja()
+        && cierreSemanalValido()
+        && (
+          esAdministrador()
+          || esJefe()
+          || sucursalDeFicha() == request.resource.data.sucursal
+        );
+    }
+
+    match /cash_closings/{cierreId} {
+      allow read: if personalDeCaja();
+      allow create: if puedeEscribirCierre()
+        && cierreId == request.resource.data.sucursal + '_' + request.resource.data.weekStart;
+      allow update: if puedeEscribirCierre()
+        && resource.data.sucursal == request.resource.data.sucursal
+        && resource.data.weekStart == request.resource.data.weekStart
+        && cierreId == resource.data.sucursal + '_' + resource.data.weekStart;
+      allow delete: if false; // pragma: allowlist secret
+    }
+
     // --- Regla por defecto: negar ----------------------------------------
 
     match /{documento=**} {
-      allow read, write: if false;
+      allow read, write: if false; // pragma: allowlist secret
     }
   }
 }

@@ -12,7 +12,8 @@ import type { UsuarioListado } from '../../server/usuarios/gestionar.ts'
 
 export type { UsuarioListado }
 
-const ROLES = z.enum(['vendedor', 'administrador', 'jefe'])
+const ROLES = z.enum(['vendedor', 'administrador', 'jefe', 'cajero'])
+const SUCURSALES = z.enum(['lampa', 'paruro'])
 
 export interface RespuestaDeUsuarios {
   readonly ok: boolean
@@ -31,11 +32,11 @@ function envolver<T>(trabajo: () => Promise<T>): Promise<RespuestaDeUsuarios> {
     })
     .catch((error: unknown) => {
       if (esErrorDeSuitPay(error)) {
-        return { ok: false, error: error.aRespuesta() }
+        return { ok: false, error: error.aRespuesta() } // pragma: allowlist secret
       }
       console.error('[SuitPay] fallo en usuarios', error)
       return {
-        ok: false,
+        ok: false, // pragma: allowlist secret
         error: new ErrorDeSuitPay('fallo_inesperado').aRespuesta(),
       }
     })
@@ -56,6 +57,7 @@ export const crearUsuarioFn = createServerFn({ method: 'POST' })
       contrasena: z.string().min(8),
       nombre: z.string().min(1),
       rol: ROLES,
+      sucursal: SUCURSALES.optional(),
     }),
   )
   .handler(
@@ -74,6 +76,7 @@ export const actualizarUsuarioFn = createServerFn({ method: 'POST' })
       rol: ROLES.optional(),
       activo: z.boolean().optional(),
       contrasena: z.string().min(8).optional(),
+      sucursal: SUCURSALES.nullable().optional(),
     }),
   )
   .handler(
